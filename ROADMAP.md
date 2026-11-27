@@ -12,22 +12,23 @@ A phased build plan for **Apex Pixel Studio**. Each phase delivers a usable mile
 
 ---
 
-## Phase 1 — Foundation, Hardware Link & Core Productivity
+## Phase 1 — Foundation, Hardware Link & Core Productivity *(Implemented — Pending Hardware Verification)*
 **Goal:** Connect to the Apex Pixel 32×32 from the local web app (or Virtual Display) and reach feature parity with the stock app's core utilities.
 
-- [ ] **Backend scaffold (`server/`):** FastAPI app, config, structured logging, pytest setup
-- [ ] **Transport abstraction:** `DisplayTransport` interface + `VirtualTransport` (in-memory 32×32 framebuffer)
-- [ ] **iDotMatrix protocol layer (`server/protocol/`):** Pure, unit-tested byte encoders for:
-  - [ ] Power on/off & brightness (5–100%)
-  - [ ] Screen orientation / flip
-  - [ ] Time sync & built-in clock styles
-  - [ ] Countdown, stopwatch, and scoreboard modes
-  - [ ] Scrolling text & color/speed options
-  - [ ] DIY single-pixel draw & full 32×32 PNG/frame upload
-- [ ] **BLE transport (`IDotMatrixBLETransport`):** Device discovery (`IDM-*`), connect/disconnect, auto-reconnect, ACK pacing, single-connection error messaging
-- [ ] **Frontend scaffold (`web/`):** React + Vite + TypeScript UI shell + live **32×32 Virtual Matrix Preview** over WebSocket
-- [ ] **Core Controls UI:** Device picker/status bar, power/brightness, clock/timer/scoreboard, and text sender
-- [ ] **One-command dev launcher:** Script to start both `server/` and `web/` together locally
+- [x] **Backend scaffold (`server/`):** FastAPI app, config, structured logging, pytest setup
+- [x] **Transport abstraction:** `DisplayTransport` interface + `RecordingTransport` + `DisplaySimulator` (in-memory 32×32 framebuffer)
+- [x] **iDotMatrix protocol layer (`server/apex_studio/protocol/`):** Pure, unit-tested byte encoders for:
+  - [x] Power on/off & brightness (5–100%)
+  - [x] Screen orientation / flip
+  - [x] Time sync & built-in clock styles
+  - [x] Countdown, stopwatch, and scoreboard modes
+  - [x] Scrolling text & color/speed options
+  - [x] DIY single-pixel draw & full 32×32 PNG/frame upload
+- [x] **BLE transport (`BleTransport`):** Device discovery (`IDM-*`), connect/disconnect, ACK pacing, single-connection error messaging
+- [x] **Frontend scaffold (`web/`):** React + Vite + TypeScript UI shell + live **32×32 Virtual Matrix Preview** over WebSocket
+- [x] **Core Controls UI:** Device picker/status bar, power/brightness, clock/timer/scoreboard, text sender, image/color uploader, and Stream Lab telemetry
+- [x] **One-command dev launcher:** `scripts/setup.ps1` and `scripts/dev.ps1` to start both `server/` and `web/` together locally
+- [ ] **Hardware verification:** Confirm all Phase 1 controls and live stream FPS on physical Apex Pixel 32×32 panel
 
 ---
 

@@ -35,6 +35,31 @@ Apex Pixel Display 32×32
 
 For the complete mental model, protocol notes, and data-flow design, see [`ARCHITECTURE.md`](ARCHITECTURE.md) and the formal spec in [`docs/superpowers/specs/2026-11-27-apex-pixel-studio-design.md`](docs/superpowers/specs/2026-11-27-apex-pixel-studio-design.md).
 
+## Getting Started (Windows)
+
+**Prerequisites:** Python 3.11+ and Node.js 20+.
+
+```powershell
+# 1. One-time setup (creates server/.venv and installs web dependencies)
+.\scripts\setup.ps1
+
+# 2. Launch both the BLE daemon (port 8765) and Web Studio (http://localhost:5173)
+.\scripts\dev.ps1
+```
+
+You can also scan for nearby `IDM-*` panels from the CLI:
+
+```powershell
+.\server\.venv\Scripts\python.exe -m apex_studio scan
+```
+
+### Phase 1 Hardware Test Checklist
+1. Power on your Apex Pixel Display 32×32 and **force-close the iDotMatrix mobile app** (BLE allows only one active connection).
+2. Open `http://localhost:5173` and click **Scan Nearby** → **Connect** on your `IDM-*` panel.
+3. Verify **Power**, **Brightness** (5–100%), **Flip 180°**, and **Sync Time**.
+4. Test each tab: **Clock**, **Text**, **Timers** (Countdown + Stopwatch), **Score**, and **Image & Color**.
+5. Open **Stream Lab** and click **Start Live Stream** to measure your panel's live BLE FPS & latency (used by Phase 4 games).
+
 ## Hardware Notes
 
 - **Protocol:** Targets iDotMatrix-compatible 32×32 BLE displays (typically advertising as `IDM-…`).
