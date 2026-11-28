@@ -27,15 +27,21 @@ export function useDisplayStream(): StreamHook {
       ws.binaryType = "arraybuffer";
       wsRef.current = ws;
 
-      ws.onopen = () => setWsConnected(true);
+      ws.onopen = () => {
+        if (closed || wsRef.current !== ws) return;
+        setWsConnected(true);
+      };
       ws.onclose = () => {
-        setWsConnected(false);
-        wsRef.current = null;
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+          setWsConnected(false);
+        }
         if (!closed) {
           timer = window.setTimeout(open, 1200);
         }
       };
       ws.onmessage = (ev) => {
+        if (closed || wsRef.current !== ws) return;
         if (typeof ev.data === "string") {
           try {
             const msg = JSON.parse(ev.data) as { type: string; status?: DisplayStatus };
@@ -55,7 +61,14 @@ export function useDisplayStream(): StreamHook {
     return () => {
       closed = true;
       if (timer) window.clearTimeout(timer);
-      wsRef.current?.close();
+      const current = wsRef.current;
+      if (current) {
+        current.onopen = null;
+        current.onclose = null;
+        current.onmessage = null;
+        current.close();
+        wsRef.current = null;
+      }
     };
   }, []);
 
