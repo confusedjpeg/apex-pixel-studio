@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DevicePanel } from "./components/DevicePanel";
 import { MatrixPreview } from "./components/MatrixPreview";
 import { ClockPanel } from "./features/controls/ClockPanel";
@@ -8,16 +8,19 @@ import { StreamPanel } from "./features/controls/StreamPanel";
 import { SystemBar } from "./features/controls/SystemBar";
 import { TextPanel } from "./features/controls/TextPanel";
 import { TimersPanel } from "./features/controls/TimersPanel";
+import { SchedulerPanel } from "./features/scheduler/SchedulerPanel";
 import { LibraryPanel } from "./features/studio/LibraryPanel";
 import { PixelEditor, type LoadedEditorProject } from "./features/studio/PixelEditor";
+import { api } from "./lib/api";
 import { useDisplayStream } from "./lib/useDisplayStream";
 
-type TabId = "clock" | "text" | "timers" | "scoreboard" | "media" | "editor" | "library" | "stream";
+type TabId = "clock" | "text" | "timers" | "scoreboard" | "media" | "editor" | "library" | "scheduler" | "stream";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "editor", label: "Pixel Editor" },
   { id: "media", label: "Image & GIF" },
   { id: "library", label: "Library" },
+  { id: "scheduler", label: "Schedule" },
   { id: "clock", label: "Clock" },
   { id: "text", label: "Text" },
   { id: "timers", label: "Timers" },
@@ -25,13 +28,44 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "stream", label: "Stream Lab" },
 ];
 
+function playChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx();
+    [523.25, 659.25, 783.99].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + idx * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.16 + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + idx * 0.16);
+      osc.stop(ctx.currentTime + idx * 0.16 + 0.5);
+    });
+  } catch {
+    // ignore autoplay restriction
+  }
+}
+
 export function App() {
   const { frame, status, wsConnected, sendFrame, setStatus } = useDisplayStream();
-  const [tab, setTab] = useState<TabId>("editor");
+  const [tab, setTab] = useState<TabId>("scheduler");
   const [ledStyle, setLedStyle] = useState<"led" | "raw">("led");
   const [error, setError] = useState<string | null>(null);
   const [libraryVersion, setLibraryVersion] = useState(0);
   const [loadedProject, setLoadedProject] = useState<LoadedEditorProject | null>(null);
+
+  const activeAlarm = status?.active_alarm ?? null;
+
+  // Play gentle periodic chime in browser while an alarm with chime=true is active
+  useEffect(() => {
+    if (!activeAlarm?.chime) return;
+    playChime();
+    const id = window.setInterval(playChime, 4000);
+    return () => window.clearInterval(id);
+  }, [activeAlarm?.id, activeAlarm?.chime]);
 
   const visibleError = error ?? status?.error ?? null;
 
@@ -47,7 +81,7 @@ export function App() {
           </div>
           <div>
             <h1>APEX PIXEL STUDIO</h1>
-            <p>32×32 Local Hardware Console · Art &amp; Animation Lab</p>
+            <p>32×32 Local Hardware Console · Art, Schedule &amp; Alarms</p>
           </div>
         </div>
 
@@ -60,6 +94,36 @@ export function App() {
           </span>
         </div>
       </header>
+
+      {activeAlarm && (
+        <div className="banner-alarm" role="alert">
+          <div>
+            <strong>ALARM RINGING: {activeAlarm.name}</strong>
+            <span className="card-sub" style={{ marginLeft: 10 }}>
+              Visual: {activeAlarm.visual}
+            </span>
+          </div>
+          <div className="row">
+            <button
+              className="btn btn-accent"
+              onClick={async () => {
+                const res = await api.scheduler.snoozeAlarm(5);
+                setStatus(res.status);
+              }}
+            >
+              Snooze 5m
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={async () => {
+                setStatus(await api.scheduler.dismissAlarm());
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {visibleError && (
         <div className="banner-error" role="alert">
@@ -145,6 +209,7 @@ export function App() {
                 }}
               />
             )}
+            {tab === "scheduler" && <SchedulerPanel onStatus={setStatus} onError={setError} />}
             {tab === "clock" && <ClockPanel onStatus={setStatus} onError={setError} />}
             {tab === "text" && <TextPanel onStatus={setStatus} onError={setError} />}
             {tab === "timers" && <TimersPanel onStatus={setStatus} onError={setError} />}

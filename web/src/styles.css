@@ -694,3 +694,99 @@ input[type="color"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Phase 3: Visual Scheduler & Alarms */
+.banner-alarm {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--amber);
+  background: rgba(255, 176, 0, 0.14);
+  color: var(--text);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.day-bar {
+  position: relative;
+  height: 24px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #0d1020 0%, #1d2438 25%, #232a3c 50%, #1c1f30 75%, #0d1020 100%);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.day-needle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  z-index: 2;
+}
+
+.day-pin {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 3px;
+}
+
+.day-pin-rule {
+  background: var(--blue);
+}
+
+.day-pin-alarm {
+  background: var(--amber);
+  box-shadow: 0 0 6px rgba(255, 176, 0, 0.7);
+}
+
+.day-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.day-pill {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.day-pill.active {
+  border-color: var(--amber);
+  background: var(--amber-dim);
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.sched-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--chassis);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.sched-time {
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: var(--amber);
+}

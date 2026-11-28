@@ -6,9 +6,19 @@ export interface StreamStats {
   latency_ms: number | null;
 }
 
+export interface ActiveAlarm {
+  id: string;
+  name: string;
+  visual: "sunrise" | "flash" | "pulse";
+  color: string;
+  chime: boolean;
+  started_at: string;
+}
+
 export interface DisplayStatus {
   connection: "disconnected" | "connecting" | "connected" | "lost";
   address: string | null;
+  last_address?: string | null;
   error: string | null;
   mode: string;
   power: boolean;
@@ -16,6 +26,32 @@ export interface DisplayStatus {
   flipped: boolean;
   frame_encoding: "png" | "diy";
   stream: StreamStats;
+  active_alarm?: ActiveAlarm | null;
+}
+
+export type ScheduleActionType = "clock" | "text" | "color" | "asset" | "brightness" | "power";
+
+export interface ScheduleRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  time_hhmm: string;
+  days: number[];
+  action_type: ScheduleActionType;
+  payload: Record<string, unknown>;
+  brightness: number | null;
+}
+
+export interface AlarmItem {
+  id: string;
+  name: string;
+  enabled: boolean;
+  time_hhmm: string;
+  days: number[];
+  visual: "sunrise" | "flash" | "pulse";
+  color: string;
+  duration_sec: number;
+  chime: boolean;
 }
 
 export interface DiscoveredDevice {
@@ -147,5 +183,36 @@ export const api = {
       request<{ asset: AssetMeta; frame_ms: number; frames_b64: string[] }>(`/api/v1/library/${id}/frames`),
     push: (id: string) => postJson<DisplayStatus>(`/api/v1/library/${id}/push`),
     remove: (id: string) => request<{ deleted: string }>(`/api/v1/library/${id}`, { method: "DELETE" }),
+  },
+  scheduler: {
+    get: () =>
+      request<{ rules: ScheduleRule[]; alarms: AlarmItem[]; active_alarm: ActiveAlarm | null }>("/api/v1/scheduler"),
+    createRule: (payload: Omit<ScheduleRule, "id">) =>
+      postJson<{ rule: ScheduleRule }>("/api/v1/scheduler/rules", payload),
+    toggleRule: (id: string, enabled: boolean) =>
+      request<{ rule: ScheduleRule }>(`/api/v1/scheduler/rules/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      }),
+    triggerRule: (id: string) => postJson<DisplayStatus>(`/api/v1/scheduler/rules/${id}/trigger`),
+    deleteRule: (id: string) => request<{ deleted: string }>(`/api/v1/scheduler/rules/${id}`, { method: "DELETE" }),
+    applyTemplate: (name: "workday" | "sleep_dim") =>
+      postJson<{ rules: ScheduleRule[] }>(`/api/v1/scheduler/templates/${name}`),
+    createAlarm: (payload: Omit<AlarmItem, "id">) =>
+      postJson<{ alarm: AlarmItem }>("/api/v1/scheduler/alarms", payload),
+    toggleAlarm: (id: string, enabled: boolean) =>
+      request<{ alarm: AlarmItem }>(`/api/v1/scheduler/alarms/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      }),
+    triggerAlarm: (id: string) => postJson<DisplayStatus>(`/api/v1/scheduler/alarms/${id}/trigger`),
+    deleteAlarm: (id: string) => request<{ deleted: string }>(`/api/v1/scheduler/alarms/${id}`, { method: "DELETE" }),
+    dismissAlarm: () => postJson<DisplayStatus>("/api/v1/scheduler/alarms/dismiss"),
+    snoozeAlarm: (minutes = 5) =>
+      postJson<{ status: DisplayStatus; snoozed_alarm: AlarmItem | null }>("/api/v1/scheduler/alarms/snooze", {
+        minutes,
+      }),
   },
 };

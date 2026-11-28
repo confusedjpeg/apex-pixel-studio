@@ -71,6 +71,15 @@ export function DevicePanel({ status, onStatus, onError }: DevicePanelProps) {
         <button className="btn btn-primary" onClick={handleScan} disabled={scanning}>
           {scanning ? "Scanning (5s)…" : "Scan Nearby"}
         </button>
+        {conn !== "connected" && status?.last_address && (
+          <button
+            className="btn btn-accent"
+            disabled={busyAddress !== null}
+            onClick={() => void handleConnect(status.last_address!)}
+          >
+            Reconnect Last
+          </button>
+        )}
         {conn === "connected" && (
           <button className="btn btn-ghost" onClick={handleDisconnect} disabled={busyAddress !== null}>
             Disconnect

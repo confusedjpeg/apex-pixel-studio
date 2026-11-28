@@ -48,19 +48,19 @@ A phased build plan for **Apex Pixel Studio**. Each phase delivers a usable mile
 
 ---
 
-## Phase 3 — Intuitive Visual Scheduler & Alarms
+## Phase 3 — Intuitive Visual Scheduler & Alarms *(Complete)*
 **Goal:** Replace clunky mobile scheduling with a clean, visual timeline that runs reliably in the background.
 
-- [ ] **Persistent Schedule Engine (`server/scheduler/`):**
-  - [ ] SQLite/JSON storage for routines, time blocks, and alarms
-  - [ ] Background `asyncio` loop that runs even when the browser tab is closed
-  - [ ] Priority rules (e.g., alarms override ambient art, then restore previous mode)
-- [ ] **Visual Schedule Builder UI:**
-  - [ ] Intuitive daily/weekly timeline (e.g., Morning Clock → Focus/Pomodoro → Ambient Art → Night Dim/Off)
-  - [ ] Quick templates (Workday, Weekend, Sleep dim)
-- [ ] **Alarms & Visual Notifications:**
-  - [ ] Recurring/one-shot alarms with custom visual animations (sunrise fade, flashing icon, scrolling message) + optional laptop audio chime
-  - [ ] Snooze / dismiss from the web UI
+- [x] **Persistent Schedule Engine (`server/apex_studio/scheduler.py`):**
+  - [x] SQLite storage (`data/studio.db`) for routines, time blocks, and alarms + `last_device.json` auto-reconnect
+  - [x] Background `asyncio` loop that runs even when the browser tab is closed
+  - [x] Priority rules (alarms override ambient modes and restore previous mode on dismiss)
+- [x] **Visual Schedule Builder UI (`web/src/features/scheduler/SchedulerPanel.tsx`):**
+  - [x] 24-hour visual timeline with live current-time needle and routine/alarm markers
+  - [x] Quick templates (`Workday Preset`, `Sleep Dim Preset`)
+- [x] **Alarms & Visual Notifications:**
+  - [x] Recurring & one-shot alarms with custom visual animations (`Sunrise Warm Fade`, `Flash Alert`, `Neon Pulse`) + optional laptop Web Audio chime
+  - [x] Live ringing banner with **Snooze 5m** and **Dismiss** from the web UI
 
 ---
 
