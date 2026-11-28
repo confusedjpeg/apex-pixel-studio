@@ -22,7 +22,7 @@ from .commands import (
     set_time,
 )
 from .text import TextColorMode, TextMode, render_cells, text_packet
-from .uploads import diy_image_chunks, static_image_chunks
+from .uploads import diy_image_chunks, gif_chunks, static_image_chunks
 
 __all__ = [
     "ACKNOWLEDGED_COMMANDS",
@@ -42,6 +42,7 @@ __all__ = [
     "diy_mode",
     "flip",
     "fullscreen_color",
+    "gif_chunks",
     "graffiti",
     "is_acknowledged",
     "parse_command_ack",

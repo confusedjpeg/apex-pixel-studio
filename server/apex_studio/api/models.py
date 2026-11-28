@@ -64,3 +64,13 @@ class TextBody(BaseModel):
     color: str = Field(default="#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
     background: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     font_size: int = Field(default=16, ge=8, le=32)
+
+
+class EditorFramesBody(BaseModel):
+    """Base64-encoded 3072-byte RGB frames from the browser pixel art / animation editor."""
+
+    name: str = Field(default="Untitled", max_length=64)
+    frames_b64: list[str] = Field(min_length=1, max_length=60)
+    frame_ms: int = Field(default=150, ge=40, le=5000)
+    push: bool = True
+    save: bool = False

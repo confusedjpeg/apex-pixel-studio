@@ -53,6 +53,8 @@ class DisplaySimulator:
         self.state = SimulatorState()
         self._last_clock_params = dict(self.state.params)
         self._image: Frame | None = None
+        self._anim_frames: list[Frame] = []
+        self._anim_durations_ms: list[int] = []
         self._countdown = _Timer()
         self._stopwatch = _Timer()
         self._mode_started = monotonic()
@@ -82,7 +84,17 @@ class DisplaySimulator:
 
     def show_image(self, frame: Frame, mode: str = "image") -> None:
         self._image = frame
+        self._anim_frames = []
+        self._anim_durations_ms = []
         self._set_mode(mode)
+
+    def show_animation(self, frames: list[Frame], durations_ms: list[int]) -> None:
+        if not frames:
+            raise ValueError("animation needs at least one frame")
+        self._anim_frames = list(frames)
+        self._anim_durations_ms = [max(40, int(d)) for d in durations_ms]
+        self._image = frames[0]
+        self._set_mode("gif", frame_count=len(frames))
 
     def show_scoreboard(self, left: int, right: int) -> None:
         self._set_mode("scoreboard", left=left, right=right)
@@ -131,7 +143,18 @@ class DisplaySimulator:
         if not self.state.power:
             return Frame.blank()
         mode = self.state.mode
-        if mode in ("image", "stream") and self._image is not None:
+        if mode == "gif" and self._anim_frames:
+            total_ms = sum(self._anim_durations_ms) or 100
+            elapsed_ms = int((self._monotonic() - self._mode_started) * 1000) % total_ms
+            acc = 0
+            chosen = self._anim_frames[0]
+            for f, dur in zip(self._anim_frames, self._anim_durations_ms):
+                acc += dur
+                if elapsed_ms < acc:
+                    chosen = f
+                    break
+            frame = chosen
+        elif mode in ("image", "stream") and self._image is not None:
             frame = self._image
         else:
             img = Image.new("RGB", (WIDTH, HEIGHT))

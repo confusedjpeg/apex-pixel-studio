@@ -12,6 +12,7 @@ from typing import Any, Awaitable, Callable
 from . import protocol
 from .config import Settings
 from .framebuffer import Frame
+from .library import AssetLibrary
 from .protocol.commands import RGB
 from .simulator import DisplaySimulator
 from .transport.base import DisplayTransport, TransportError
@@ -77,6 +78,7 @@ class DisplayService:
     ) -> None:
         self.settings = settings or Settings()
         self.simulator = simulator or DisplaySimulator()
+        self.library = AssetLibrary(self.settings.data_dir / "library")
         self._factory = transport_factory
         self._scanner = scanner
         self.transport: DisplayTransport | None = None
@@ -261,6 +263,17 @@ class DisplayService:
         self._leave_stream()
         await self._upload_frame(frame)
         self.simulator.show_image(frame)
+
+    async def show_gif(self, gif_bytes: bytes, frames: list[Frame], durations_ms: list[int]) -> None:
+        self._leave_stream()
+        if self.connected:
+            assert self.transport is not None
+            try:
+                await self.transport.upload(protocol.gif_chunks(gif_bytes))
+            except TransportError as e:
+                self.last_error = str(e)
+                raise DeviceError(str(e)) from e
+        self.simulator.show_animation(frames, durations_ms)
 
     # ---- streaming -----------------------------------------------------------------------------------------
     def submit_frame(self, frame: Frame) -> None:
