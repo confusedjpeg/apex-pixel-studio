@@ -8,24 +8,30 @@ import { StreamPanel } from "./features/controls/StreamPanel";
 import { SystemBar } from "./features/controls/SystemBar";
 import { TextPanel } from "./features/controls/TextPanel";
 import { TimersPanel } from "./features/controls/TimersPanel";
+import { LibraryPanel } from "./features/studio/LibraryPanel";
+import { PixelEditor, type LoadedEditorProject } from "./features/studio/PixelEditor";
 import { useDisplayStream } from "./lib/useDisplayStream";
 
-type TabId = "clock" | "text" | "timers" | "scoreboard" | "media" | "stream";
+type TabId = "clock" | "text" | "timers" | "scoreboard" | "media" | "editor" | "library" | "stream";
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: "editor", label: "Pixel Editor" },
+  { id: "media", label: "Image & GIF" },
+  { id: "library", label: "Library" },
   { id: "clock", label: "Clock" },
   { id: "text", label: "Text" },
   { id: "timers", label: "Timers" },
   { id: "scoreboard", label: "Score" },
-  { id: "media", label: "Image & Color" },
   { id: "stream", label: "Stream Lab" },
 ];
 
 export function App() {
   const { frame, status, wsConnected, sendFrame, setStatus } = useDisplayStream();
-  const [tab, setTab] = useState<TabId>("clock");
+  const [tab, setTab] = useState<TabId>("editor");
   const [ledStyle, setLedStyle] = useState<"led" | "raw">("led");
   const [error, setError] = useState<string | null>(null);
+  const [libraryVersion, setLibraryVersion] = useState(0);
+  const [loadedProject, setLoadedProject] = useState<LoadedEditorProject | null>(null);
 
   const visibleError = error ?? status?.error ?? null;
 
@@ -41,7 +47,7 @@ export function App() {
           </div>
           <div>
             <h1>APEX PIXEL STUDIO</h1>
-            <p>32×32 Local Hardware Console · Phase 1</p>
+            <p>32×32 Local Hardware Console · Art &amp; Animation Lab</p>
           </div>
         </div>
 
@@ -70,7 +76,9 @@ export function App() {
             <div className="card-head">
               <div>
                 <h2 className="card-title">Virtual 32×32 Matrix</h2>
-                <p className="card-sub">Mode: {status?.mode ?? "clock"} · Encoding: {status?.frame_encoding ?? "png"}</p>
+                <p className="card-sub">
+                  Mode: {status?.mode ?? "clock"} · Encoding: {status?.frame_encoding ?? "png"}
+                </p>
               </div>
               <div className="segmented">
                 <button className={ledStyle === "led" ? "active" : ""} onClick={() => setLedStyle("led")}>
@@ -110,11 +118,37 @@ export function App() {
               ))}
             </nav>
 
+            {tab === "editor" && (
+              <PixelEditor
+                loadedProject={loadedProject}
+                sendFrame={sendFrame}
+                onStatus={setStatus}
+                onError={setError}
+                onLibraryChanged={() => setLibraryVersion((v) => v + 1)}
+              />
+            )}
+            {tab === "media" && (
+              <MediaPanel
+                onStatus={setStatus}
+                onError={setError}
+                onLibraryChanged={() => setLibraryVersion((v) => v + 1)}
+              />
+            )}
+            {tab === "library" && (
+              <LibraryPanel
+                refreshKey={libraryVersion}
+                onStatus={setStatus}
+                onError={setError}
+                onLoadToEditor={(proj) => {
+                  setLoadedProject(proj);
+                  setTab("editor");
+                }}
+              />
+            )}
             {tab === "clock" && <ClockPanel onStatus={setStatus} onError={setError} />}
             {tab === "text" && <TextPanel onStatus={setStatus} onError={setError} />}
             {tab === "timers" && <TimersPanel onStatus={setStatus} onError={setError} />}
             {tab === "scoreboard" && <ScoreboardPanel onStatus={setStatus} onError={setError} />}
-            {tab === "media" && <MediaPanel onStatus={setStatus} onError={setError} />}
             {tab === "stream" && (
               <StreamPanel status={status} wsConnected={wsConnected} sendFrame={sendFrame} />
             )}

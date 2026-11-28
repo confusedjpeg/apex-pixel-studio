@@ -12,7 +12,7 @@ A phased build plan for **Apex Pixel Studio**. Each phase delivers a usable mile
 
 ---
 
-## Phase 1 — Foundation, Hardware Link & Core Productivity *(Implemented — Pending Hardware Verification)*
+## Phase 1 — Foundation, Hardware Link & Core Productivity *(Complete)*
 **Goal:** Connect to the Apex Pixel 32×32 from the local web app (or Virtual Display) and reach feature parity with the stock app's core utilities.
 
 - [x] **Backend scaffold (`server/`):** FastAPI app, config, structured logging, pytest setup
@@ -28,23 +28,23 @@ A phased build plan for **Apex Pixel Studio**. Each phase delivers a usable mile
 - [x] **Frontend scaffold (`web/`):** React + Vite + TypeScript UI shell + live **32×32 Virtual Matrix Preview** over WebSocket
 - [x] **Core Controls UI:** Device picker/status bar, power/brightness, clock/timer/scoreboard, text sender, image/color uploader, and Stream Lab telemetry
 - [x] **One-command dev launcher:** `scripts/setup.ps1` and `scripts/dev.ps1` to start both `server/` and `web/` together locally
-- [ ] **Hardware verification:** Confirm all Phase 1 controls and live stream FPS on physical Apex Pixel 32×32 panel
+- [x] **Hardware verification:** Confirmed on physical Apex Pixel 32×32 (`5.5 FPS`, `172 ms` full-frame latency, 300/300 frames zero errors)
 
 ---
 
-## Phase 2 — Art & Animation Lab (Quality Upgrade)
+## Phase 2 — Art & Animation Lab (Quality Upgrade) *(Complete)*
 **Goal:** Make creating, importing, and displaying pixel art & animations significantly better than the stock mobile app.
 
-- [ ] **LED-Calibrated Media Pipeline (`server/media/`):**
-  - [ ] Resizing modes: Nearest-neighbor (pixel art), Lanczos (photos), aspect-ratio crop/fit
-  - [ ] Dithering algorithms: None, Floyd-Steinberg, Ordered (Bayer)
-  - [ ] LED gamma correction, brightness/contrast, and saturation sliders with live side-by-side preview
-  - [ ] GIF optimizer: frame-rate normalization, frame deduplication, size-safe chunking for BLE
-- [ ] **Browser Pixel Art Editor:**
-  - [ ] 32×32 interactive canvas (pencil, eraser, fill bucket, eyedropper, mirror symmetry, undo/redo)
-  - [ ] Curated LED-friendly color palettes (e.g., PICO-8, Endesga 32, high-contrast neon)
-  - [ ] Multi-frame animation timeline with onion-skinning & live preview on the physical display
-- [ ] **Local Asset Library:** Save, tag, organize, and one-click push artworks and animations locally
+- [x] **LED-Calibrated Media Pipeline (`server/apex_studio/media.py`):**
+  - [x] Resizing modes: Nearest-neighbor (pixel art), Lanczos (photos), aspect-ratio fit/fill/stretch
+  - [x] Dithering algorithms: None, Floyd-Steinberg, Ordered (Bayer 4×4)
+  - [x] LED gamma correction, contrast, saturation, and palette color sliders with live preview
+  - [x] GIF optimizer: frame-rate cap, consecutive frame deduplication, BLE size-safe chunking (`TYPE_GIF = 1`)
+- [x] **Browser Pixel Art Editor (`web/src/features/studio/PixelEditor.tsx`):**
+  - [x] 32×32 interactive canvas (pencil, eraser, fill bucket, eyedropper, horizontal mirror, grid, undo/redo)
+  - [x] Curated LED-friendly color palettes (PICO-8, Neon LED)
+  - [x] Multi-frame animation timeline with onion-skinning, playback, live mirror to panel, and GIF export
+- [x] **Local Asset Library (`server/apex_studio/library.py` & `LibraryPanel.tsx`):** Save, preview, load back into editor, delete, and one-click push artworks and animations locally
 
 ---
 

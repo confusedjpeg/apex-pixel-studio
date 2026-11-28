@@ -24,6 +24,37 @@ export interface DiscoveredDevice {
   rssi: number | null;
 }
 
+export interface AssetMeta {
+  id: string;
+  name: string;
+  kind: "image" | "animation";
+  frame_count: number;
+  frame_ms: number;
+  size_bytes: number;
+  created_at: string;
+  filename: string;
+}
+
+export interface MediaTuning {
+  resize: "fit" | "fill" | "stretch";
+  pixelArt: boolean;
+  dither: "none" | "floyd_steinberg" | "bayer";
+  gamma: number;
+  contrast: number;
+  saturation: number;
+  colors: number;
+  maxFrames: number;
+  saveName?: string;
+}
+
+export interface MediaPreviewResult {
+  kind: "image" | "animation";
+  frame_count: number;
+  size_bytes: number;
+  preview_b64: string;
+  mime: string;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
@@ -76,11 +107,45 @@ export const api = {
     background: string | null;
     font_size: number;
   }) => postJson<DisplayStatus>("/api/v1/modes/text", payload),
-  image: (file: File, resize: "fit" | "fill" | "stretch", pixelArt: boolean) => {
+  image: (file: File, tuning: MediaTuning) => {
     const form = new FormData();
     form.append("file", file);
-    form.append("resize", resize);
-    form.append("pixel_art", String(pixelArt));
+    form.append("resize", tuning.resize);
+    form.append("pixel_art", String(tuning.pixelArt));
+    form.append("dither", tuning.dither);
+    form.append("gamma", String(tuning.gamma));
+    form.append("contrast", String(tuning.contrast));
+    form.append("saturation", String(tuning.saturation));
+    form.append("colors", String(tuning.colors));
+    form.append("max_frames", String(tuning.maxFrames));
+    if (tuning.saveName?.trim()) form.append("save_name", tuning.saveName.trim());
     return request<DisplayStatus>("/api/v1/modes/image", { method: "POST", body: form });
+  },
+  mediaPreview: (file: File, tuning: MediaTuning) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("resize", tuning.resize);
+    form.append("pixel_art", String(tuning.pixelArt));
+    form.append("dither", tuning.dither);
+    form.append("gamma", String(tuning.gamma));
+    form.append("contrast", String(tuning.contrast));
+    form.append("saturation", String(tuning.saturation));
+    form.append("colors", String(tuning.colors));
+    form.append("max_frames", String(tuning.maxFrames));
+    return request<MediaPreviewResult>("/api/v1/media/preview", { method: "POST", body: form });
+  },
+  studioFrames: (payload: {
+    name: string;
+    frames_b64: string[];
+    frame_ms: number;
+    push: boolean;
+    save: boolean;
+  }) => postJson<{ status: DisplayStatus; asset: AssetMeta | null }>("/api/v1/studio/frames", payload),
+  library: {
+    list: () => request<{ assets: AssetMeta[] }>("/api/v1/library"),
+    frames: (id: string) =>
+      request<{ asset: AssetMeta; frame_ms: number; frames_b64: string[] }>(`/api/v1/library/${id}/frames`),
+    push: (id: string) => postJson<DisplayStatus>(`/api/v1/library/${id}/push`),
+    remove: (id: string) => request<{ deleted: string }>(`/api/v1/library/${id}`, { method: "DELETE" }),
   },
 };

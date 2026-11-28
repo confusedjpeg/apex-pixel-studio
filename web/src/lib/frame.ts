@@ -38,6 +38,54 @@ export function hexToRgb(hex: string): RGB {
   ];
 }
 
+export function rgbToHex([r, g, b]: RGB): string {
+  const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+export function cloneFrame(frame: Uint8Array): Uint8Array {
+  return new Uint8Array(frame);
+}
+
+export function floodFill(frame: Uint8Array, startX: number, startY: number, fill: RGB): Uint8Array {
+  const out = cloneFrame(frame);
+  if (startX < 0 || startX >= WIDTH || startY < 0 || startY >= HEIGHT) return out;
+  const target = getPixel(out, startX, startY);
+  if (target[0] === fill[0] && target[1] === fill[1] && target[2] === fill[2]) return out;
+
+  const stack: [number, number][] = [[startX, startY]];
+  const visited = new Uint8Array(WIDTH * HEIGHT);
+  while (stack.length > 0) {
+    const [x, y] = stack.pop()!;
+    if (x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT) continue;
+    const idx = y * WIDTH + x;
+    if (visited[idx]) continue;
+    const cur = getPixel(out, x, y);
+    if (cur[0] !== target[0] || cur[1] !== target[1] || cur[2] !== target[2]) continue;
+    visited[idx] = 1;
+    setPixel(out, x, y, fill);
+    stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  return out;
+}
+
+export function frameToBase64(frame: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < frame.length; i++) {
+    bin += String.fromCharCode(frame[i]);
+  }
+  return btoa(bin);
+}
+
+export function base64ToFrame(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(FRAME_BYTES);
+  for (let i = 0; i < Math.min(bin.length, FRAME_BYTES); i++) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
 /** Animated diagonal plasma wave — used to test real-time WebSocket -> BLE streaming. */
 export function renderPlasmaFrame(t: number): Uint8Array {
   const frame = new Uint8Array(FRAME_BYTES);
