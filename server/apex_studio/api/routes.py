@@ -301,3 +301,118 @@ async def delete_library_asset(request: Request, asset_id: str) -> dict[str, Any
     if not svc(request).library.delete(asset_id):
         raise HTTPException(status_code=404, detail="asset not found")
     return {"deleted": asset_id}
+
+
+# ---- Phase 3: Scheduler & Alarms ---------------------------------------------------------------------------
+@router.get("/scheduler")
+async def get_scheduler(request: Request) -> dict[str, Any]:
+    service = svc(request)
+    return {
+        "rules": [r.to_dict() for r in service.scheduler.list_rules()],
+        "alarms": [a.to_dict() for a in service.scheduler.list_alarms()],
+        "active_alarm": service.status()["active_alarm"],
+    }
+
+
+@router.post("/scheduler/rules")
+async def create_rule(request: Request, body: m.ScheduleRuleBody) -> dict[str, Any]:
+    try:
+        rule = svc(request).scheduler.upsert_rule(
+            name=body.name,
+            time_hhmm=body.time_hhmm,
+            days=body.days,
+            action_type=body.action_type,
+            payload=body.payload,
+            enabled=body.enabled,
+            brightness=body.brightness,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"rule": rule.to_dict()}
+
+
+@router.patch("/scheduler/rules/{rule_id}")
+async def toggle_rule(request: Request, rule_id: str, body: m.ToggleEnabledBody) -> dict[str, Any]:
+    rule = svc(request).scheduler.set_rule_enabled(rule_id, body.enabled)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="rule not found")
+    return {"rule": rule.to_dict()}
+
+
+@router.post("/scheduler/rules/{rule_id}/trigger")
+async def trigger_rule_now(request: Request, rule_id: str) -> dict[str, Any]:
+    service = svc(request)
+    rule = service.scheduler.get_rule(rule_id)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="rule not found")
+    return await run(request, service.execute_rule(rule))
+
+
+@router.delete("/scheduler/rules/{rule_id}")
+async def delete_rule(request: Request, rule_id: str) -> dict[str, Any]:
+    if not svc(request).scheduler.delete_rule(rule_id):
+        raise HTTPException(status_code=404, detail="rule not found")
+    return {"deleted": rule_id}
+
+
+@router.post("/scheduler/templates/{template_name}")
+async def apply_schedule_template(request: Request, template_name: str) -> dict[str, Any]:
+    try:
+        created = svc(request).scheduler.apply_template(template_name)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"rules": [r.to_dict() for r in created]}
+
+
+@router.post("/scheduler/alarms")
+async def create_alarm(request: Request, body: m.AlarmBody) -> dict[str, Any]:
+    try:
+        alarm = svc(request).scheduler.upsert_alarm(
+            name=body.name,
+            time_hhmm=body.time_hhmm,
+            days=body.days,
+            visual=body.visual,
+            color=body.color,
+            duration_sec=body.duration_sec,
+            chime=body.chime,
+            enabled=body.enabled,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"alarm": alarm.to_dict()}
+
+
+@router.patch("/scheduler/alarms/{alarm_id}")
+async def toggle_alarm(request: Request, alarm_id: str, body: m.ToggleEnabledBody) -> dict[str, Any]:
+    alarm = svc(request).scheduler.set_alarm_enabled(alarm_id, body.enabled)
+    if alarm is None:
+        raise HTTPException(status_code=404, detail="alarm not found")
+    return {"alarm": alarm.to_dict()}
+
+
+@router.post("/scheduler/alarms/{alarm_id}/trigger")
+async def trigger_alarm_now(request: Request, alarm_id: str) -> dict[str, Any]:
+    service = svc(request)
+    alarm = service.scheduler.get_alarm(alarm_id)
+    if alarm is None:
+        raise HTTPException(status_code=404, detail="alarm not found")
+    await service.trigger_alarm(alarm)
+    return service.status()
+
+
+@router.delete("/scheduler/alarms/{alarm_id}")
+async def delete_alarm(request: Request, alarm_id: str) -> dict[str, Any]:
+    if not svc(request).scheduler.delete_alarm(alarm_id):
+        raise HTTPException(status_code=404, detail="alarm not found")
+    return {"deleted": alarm_id}
+
+
+@router.post("/scheduler/alarms/dismiss")
+async def dismiss_alarm(request: Request) -> dict[str, Any]:
+    return await run(request, svc(request).dismiss_alarm())
+
+
+@router.post("/scheduler/alarms/snooze")
+async def snooze_alarm(request: Request, body: m.SnoozeBody) -> dict[str, Any]:
+    snoozed = await svc(request).snooze_alarm(body.minutes)
+    return {"status": svc(request).status(), "snoozed_alarm": snoozed.to_dict() if snoozed else None}

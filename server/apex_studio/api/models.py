@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -74,3 +74,32 @@ class EditorFramesBody(BaseModel):
     frame_ms: int = Field(default=150, ge=40, le=5000)
     push: bool = True
     save: bool = False
+
+
+class ScheduleRuleBody(BaseModel):
+    name: str = Field(default="Routine", max_length=64)
+    enabled: bool = True
+    time_hhmm: str = Field(pattern=r"^\d{2}:\d{2}$")
+    days: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4, 5, 6])
+    action_type: Literal["clock", "text", "color", "asset", "brightness", "power"]
+    payload: dict[str, Any] = Field(default_factory=dict)
+    brightness: int | None = Field(default=None, ge=5, le=100)
+
+
+class ToggleEnabledBody(BaseModel):
+    enabled: bool
+
+
+class AlarmBody(BaseModel):
+    name: str = Field(default="Alarm", max_length=64)
+    enabled: bool = True
+    time_hhmm: str = Field(pattern=r"^\d{2}:\d{2}$")
+    days: list[int] = Field(default_factory=list)
+    visual: Literal["sunrise", "flash", "pulse"] = "sunrise"
+    color: str = Field(default="#ffb000", pattern=r"^#[0-9a-fA-F]{6}$")
+    duration_sec: int = Field(default=60, ge=5, le=600)
+    chime: bool = True
+
+
+class SnoozeBody(BaseModel):
+    minutes: int = Field(default=5, ge=1, le=60)

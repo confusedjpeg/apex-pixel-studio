@@ -4,9 +4,11 @@ transport, and streams frames with a latest-frame-wins queue."""
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import math
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Awaitable, Callable
 
 from . import protocol
@@ -14,6 +16,7 @@ from .config import Settings
 from .framebuffer import Frame
 from .library import AssetLibrary
 from .protocol.commands import RGB
+from .scheduler import AlarmItem, ScheduleRule, ScheduleStore
 from .simulator import DisplaySimulator
 from .transport.base import DisplayTransport, TransportError
 
@@ -79,6 +82,8 @@ class DisplayService:
         self.settings = settings or Settings()
         self.simulator = simulator or DisplaySimulator()
         self.library = AssetLibrary(self.settings.data_dir / "library")
+        self.scheduler = ScheduleStore(self.settings.data_dir / "studio.db")
+        self._last_device_file = self.settings.data_dir / "last_device.json"
         self._factory = transport_factory
         self._scanner = scanner
         self.transport: DisplayTransport | None = None
@@ -88,14 +93,38 @@ class DisplayService:
         self._pending_frame: Frame | None = None
         self._frame_event = asyncio.Event()
         self._worker: asyncio.Task | None = None
+        self._scheduler_task: asyncio.Task | None = None
+        self._alarm_task: asyncio.Task | None = None
+        self._active_alarm: dict[str, Any] | None = None
+        self._pre_alarm_snapshot: tuple[bool, int, str, dict[str, Any]] | None = None
+        self._fired_keys: set[tuple[str, str]] = set()
         self._diy_active = False
         self._connect_lock = asyncio.Lock()
 
     # ---- lifecycle -----------------------------------------------------------------------------------------
     async def start(self) -> None:
         self._worker = asyncio.create_task(self._stream_worker(), name="frame-stream")
-        if self.settings.device_address:
-            asyncio.create_task(self._auto_connect(self.settings.device_address))
+        self._scheduler_task = asyncio.create_task(self._scheduler_loop(), name="scheduler-loop")
+        target = self.settings.device_address or self._load_last_device()
+        if target:
+            asyncio.create_task(self._auto_connect(target))
+
+    def _load_last_device(self) -> str | None:
+        if not self._last_device_file.exists():
+            return None
+        try:
+            data = json.loads(self._last_device_file.read_text(encoding="utf-8"))
+            addr = data.get("address")
+            return str(addr) if addr else None
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    def _save_last_device(self, address: str) -> None:
+        try:
+            self._last_device_file.parent.mkdir(parents=True, exist_ok=True)
+            self._last_device_file.write_text(json.dumps({"address": address}), encoding="utf-8")
+        except OSError as e:
+            log.debug("could not persist last_device.json: %s", e)
 
     async def _auto_connect(self, address: str) -> None:
         try:
@@ -104,12 +133,13 @@ class DisplayService:
             log.warning("auto-connect failed: %s", e)
 
     async def stop(self) -> None:
-        if self._worker:
-            self._worker.cancel()
-            try:
-                await self._worker
-            except asyncio.CancelledError:
-                pass
+        for task in (self._alarm_task, self._scheduler_task, self._worker):
+            if task:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
         await self.disconnect()
 
     # ---- connection ----------------------------------------------------------------------------------------
@@ -141,6 +171,7 @@ class DisplayService:
             self.transport = transport
             self.connection = "connected"
             self._diy_active = False
+            self._save_last_device(address)
         # best effort: keep the device clock right and match the simulator's brightness
         try:
             await self.sync_time()
@@ -302,12 +333,195 @@ class DisplayService:
                 log.warning("frame upload failed: %s", e)
                 await asyncio.sleep(0.25)
 
+    # ---- scheduler & alarms --------------------------------------------------------------------------------
+    async def _scheduler_loop(self) -> None:
+        while True:
+            try:
+                await self.evaluate_schedules(datetime.now())
+            except Exception as e:  # noqa: BLE001
+                log.warning("scheduler tick failed: %s", e)
+            await asyncio.sleep(1.0)
+
+    async def evaluate_schedules(self, now: datetime) -> list[str]:
+        """Evaluates rules & alarms for `now`. Returns IDs of items triggered during this tick."""
+        minute_key = now.strftime("%Y-%m-%d %H:%M")
+        # Keep memory tiny: retain only current minute's deduplication keys
+        self._fired_keys = {k for k in self._fired_keys if k[1] == minute_key}
+        triggered: list[str] = []
+
+        for rule in self.scheduler.list_rules():
+            key = (f"rule:{rule.id}", minute_key)
+            if key not in self._fired_keys and rule.matches(now):
+                self._fired_keys.add(key)
+                triggered.append(rule.id)
+                try:
+                    await self.execute_rule(rule)
+                except DeviceError as e:
+                    log.warning("scheduled rule %s failed: %s", rule.name, e)
+
+        for alarm in self.scheduler.list_alarms():
+            key = (f"alarm:{alarm.id}", minute_key)
+            if key not in self._fired_keys and alarm.matches(now):
+                self._fired_keys.add(key)
+                triggered.append(alarm.id)
+                await self.trigger_alarm(alarm)
+                if not alarm.days:
+                    self.scheduler.set_alarm_enabled(alarm.id, False)
+
+        return triggered
+
+    async def execute_rule(self, rule: ScheduleRule) -> None:
+        p = rule.payload
+        if rule.action_type == "power":
+            await self.set_power(bool(p.get("on", True)))
+            return
+        if not self.simulator.state.power:
+            await self.set_power(True)
+        if rule.brightness is not None:
+            await self.set_brightness(int(rule.brightness))
+
+        if rule.action_type == "brightness":
+            await self.set_brightness(int(p.get("value", 80)))
+        elif rule.action_type == "clock":
+            await self.show_clock(
+                style=int(p.get("style", 0)),
+                show_date=bool(p.get("show_date", True)),
+                hour24=bool(p.get("hour24", True)),
+                color=_parse_hex(str(p.get("color", "#ffb000"))),
+            )
+        elif rule.action_type == "text":
+            bg = p.get("background")
+            await self.show_text(
+                str(p.get("text", "HELLO")),
+                mode=int(p.get("mode", 1)),
+                speed=int(p.get("speed", 80)),
+                color_mode=int(p.get("color_mode", 1)),
+                color=_parse_hex(str(p.get("color", "#ffffff"))),
+                background=_parse_hex(str(bg)) if bg else None,
+                font_size=int(p.get("font_size", 16)),
+            )
+        elif rule.action_type == "color":
+            await self.show_color(_parse_hex(str(p.get("color", "#ffb000"))))
+        elif rule.action_type == "asset":
+            asset_id = str(p.get("asset_id", ""))
+            meta, frames, durations, raw = self.library.load_frames(asset_id)
+            if meta.kind == "animation":
+                await self.show_gif(raw, frames, durations)
+            else:
+                await self.show_image(frames[0])
+
+    async def trigger_alarm(self, alarm: AlarmItem) -> None:
+        # Cancel any existing alarm before starting a new one
+        if self._alarm_task and not self._alarm_task.done():
+            self._alarm_task.cancel()
+            try:
+                await self._alarm_task
+            except asyncio.CancelledError:
+                pass
+
+        s = self.simulator.state
+        if self._pre_alarm_snapshot is None:
+            self._pre_alarm_snapshot = (s.power, s.brightness, s.mode, dict(s.params))
+
+        self._active_alarm = {
+            "id": alarm.id,
+            "name": alarm.name,
+            "visual": alarm.visual,
+            "color": alarm.color,
+            "chime": alarm.chime,
+            "started_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        self._alarm_task = asyncio.create_task(self._run_alarm_visual(alarm), name=f"alarm-{alarm.id}")
+
+    async def _run_alarm_visual(self, alarm: AlarmItem) -> None:
+        rgb = _parse_hex(alarm.color)
+        end_at = time.monotonic() + alarm.duration_sec
+        step = 0
+        try:
+            await self.set_power(True)
+            while time.monotonic() < end_at:
+                if alarm.visual == "sunrise":
+                    progress = min(1.0, 1.0 - max(0.0, (end_at - time.monotonic()) / max(1, alarm.duration_sec)))
+                    level = int(10 + 90 * progress)
+                    c = (
+                        min(255, int(rgb[0] * (0.35 + 0.65 * progress))),
+                        min(255, int(rgb[1] * (0.15 + 0.85 * progress))),
+                        min(255, int(rgb[2] * progress)),
+                    )
+                    await self.set_brightness(level)
+                    await self.show_color(c)
+                    await asyncio.sleep(1.0)
+                elif alarm.visual == "flash":
+                    await self.set_brightness(100)
+                    await self.show_color(rgb if step % 2 == 0 else (0, 0, 0))
+                    await asyncio.sleep(0.6)
+                else:  # pulse
+                    wave = 0.25 + 0.75 * (0.5 + 0.5 * math.sin(step * 0.7))
+                    c = (int(rgb[0] * wave), int(rgb[1] * wave), int(rgb[2] * wave))
+                    await self.set_brightness(95)
+                    await self.show_color(c)
+                    await asyncio.sleep(0.45)
+                step += 1
+        except asyncio.CancelledError:
+            raise
+        except DeviceError as e:
+            log.warning("alarm visual interrupted by BLE error: %s", e)
+        finally:
+            if self._active_alarm and self._active_alarm.get("id") == alarm.id:
+                self._active_alarm = None
+
+    async def dismiss_alarm(self) -> None:
+        if self._alarm_task and not self._alarm_task.done():
+            self._alarm_task.cancel()
+            try:
+                await self._alarm_task
+            except asyncio.CancelledError:
+                pass
+        self._alarm_task = None
+        self._active_alarm = None
+        snap, self._pre_alarm_snapshot = self._pre_alarm_snapshot, None
+        if snap:
+            was_on, prev_brightness, prev_mode, prev_params = snap
+            try:
+                await self.set_brightness(prev_brightness)
+                if not was_on:
+                    await self.set_power(False)
+                elif prev_mode == "clock":
+                    await self.show_clock(
+                        style=int(prev_params.get("style", 0)),
+                        show_date=bool(prev_params.get("show_date", True)),
+                        hour24=bool(prev_params.get("hour24", True)),
+                        color=tuple(prev_params.get("color", (255, 255, 255))),  # type: ignore[arg-type]
+                    )
+                elif prev_mode == "color" and "color" in prev_params:
+                    await self.show_color(tuple(prev_params["color"]))  # type: ignore[arg-type]
+            except DeviceError as e:
+                log.warning("could not restore pre-alarm mode: %s", e)
+
+    async def snooze_alarm(self, minutes: int = 5) -> AlarmItem | None:
+        active = self._active_alarm
+        if not active:
+            return None
+        await self.dismiss_alarm()
+        target = (datetime.now() + timedelta(minutes=minutes)).strftime("%H:%M")
+        return self.scheduler.upsert_alarm(
+            name=f"{active['name']} (Snooze)",
+            time_hhmm=target,
+            days=[],
+            visual=active["visual"],
+            color=active["color"],
+            duration_sec=60,
+            chime=bool(active["chime"]),
+            enabled=True,
+        )
+
     # ---- status --------------------------------------------------------------------------------------------
     def status(self) -> dict[str, Any]:
         s = self.simulator.state
         return {
             "connection": "connected" if self.connected else self.connection if self.connection != "connected" else "lost",
             "address": self.transport.address if self.transport else None,
+            "last_address": self._load_last_device(),
             "error": self.last_error,
             "mode": s.mode,
             "power": s.power,
@@ -315,4 +529,12 @@ class DisplayService:
             "flipped": s.flipped,
             "frame_encoding": self.settings.frame_encoding,
             "stream": self.stream_stats.to_dict(),
+            "active_alarm": self._active_alarm,
         }
+
+
+def _parse_hex(value: str) -> RGB:
+    clean = value.lstrip("#")
+    if len(clean) != 6:
+        return (255, 176, 0)
+    return (int(clean[0:2], 16), int(clean[2:4], 16), int(clean[4:6], 16))

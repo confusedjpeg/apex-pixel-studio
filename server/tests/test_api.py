@@ -14,7 +14,7 @@ from apex_studio.transport import RecordingTransport
 
 
 @pytest.fixture
-def ctx():
+def ctx(tmp_path):
     transports: list[RecordingTransport] = []
 
     def factory(address):
@@ -25,7 +25,7 @@ def ctx():
     async def scanner(timeout):
         return []
 
-    service = DisplayService(Settings(preview_fps=30), transport_factory=factory, scanner=scanner)
+    service = DisplayService(Settings(preview_fps=30, data_dir=tmp_path), transport_factory=factory, scanner=scanner)
     with TestClient(create_app(service)) as client:
         yield client, service, transports
 
