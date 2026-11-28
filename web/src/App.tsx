@@ -8,15 +8,17 @@ import { StreamPanel } from "./features/controls/StreamPanel";
 import { SystemBar } from "./features/controls/SystemBar";
 import { TextPanel } from "./features/controls/TextPanel";
 import { TimersPanel } from "./features/controls/TimersPanel";
+import { ArcadePanel } from "./features/arcade/ArcadePanel";
 import { SchedulerPanel } from "./features/scheduler/SchedulerPanel";
 import { LibraryPanel } from "./features/studio/LibraryPanel";
 import { PixelEditor, type LoadedEditorProject } from "./features/studio/PixelEditor";
 import { api } from "./lib/api";
 import { useDisplayStream } from "./lib/useDisplayStream";
 
-type TabId = "clock" | "text" | "timers" | "scoreboard" | "media" | "editor" | "library" | "scheduler" | "stream";
+type TabId = "arcade" | "clock" | "text" | "timers" | "scoreboard" | "media" | "editor" | "library" | "scheduler" | "stream";
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: "arcade", label: "Arcade" },
   { id: "editor", label: "Pixel Editor" },
   { id: "media", label: "Image & GIF" },
   { id: "library", label: "Library" },
@@ -51,7 +53,7 @@ function playChime() {
 
 export function App() {
   const { frame, status, wsConnected, sendFrame, setStatus } = useDisplayStream();
-  const [tab, setTab] = useState<TabId>("scheduler");
+  const [tab, setTab] = useState<TabId>("arcade");
   const [ledStyle, setLedStyle] = useState<"led" | "raw">("led");
   const [error, setError] = useState<string | null>(null);
   const [libraryVersion, setLibraryVersion] = useState(0);
@@ -81,7 +83,7 @@ export function App() {
           </div>
           <div>
             <h1>APEX PIXEL STUDIO</h1>
-            <p>32×32 Local Hardware Console · Art, Schedule &amp; Alarms</p>
+            <p>32×32 Local Hardware Console · Art, Schedule &amp; Arcade</p>
           </div>
         </div>
 
@@ -182,6 +184,9 @@ export function App() {
               ))}
             </nav>
 
+            {tab === "arcade" && (
+              <ArcadePanel status={status} wsConnected={wsConnected} sendFrame={sendFrame} />
+            )}
             {tab === "editor" && (
               <PixelEditor
                 loadedProject={loadedProject}

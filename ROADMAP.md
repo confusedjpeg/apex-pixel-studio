@@ -64,23 +64,23 @@ A phased build plan for **Apex Pixel Studio**. Each phase delivers a usable mile
 
 ---
 
-## Phase 4 — 32×32 Arcade & Retro Games
+## Phase 4 — 32×32 Arcade & Retro Games *(Complete)*
 **Goal:** Turn the Apex Pixel Display into a playable desk arcade controlled from the laptop keyboard.
 
-- [ ] **Arcade Engine Foundation:**
-  - [ ] Browser 60 FPS game loop + keyboard input handler (arrow keys / WASD / Space)
-  - [ ] Low-latency binary WebSocket frame streamer (`32×32×3` RGB)
-  - [ ] Backend latest-frame-wins queue + adaptive dirty-pixel vs. full-frame BLE pacing
-  - [ ] Live FPS / BLE latency telemetry HUD in the web UI
-- [ ] **Game 1 — Tetris:**
-  - [ ] 10×20 playfield + next-piece preview + compact pixel score readout on the 32×32 grid
-  - [ ] Classic piece rotation, soft/hard drop, line-clear flash animation
-- [ ] **Game 2 — Retro Space Shooter:**
-  - [ ] Smooth 32×32 arcade shmup (player ship, enemy waves, bullets, explosions, score/lives HUD)
-  - [ ] Tuned for high contrast and readability at ~10–15 FPS on LEDs
-- [ ] **Game 3 — Mini-Doom (32×32 Raycaster):**
-  - [ ] Wolfenstein/Doom-style DDA raycaster rendered directly to a 32×32 buffer
-  - [ ] Distinct color-coded wall shading (distance fog), mini weapon sprite, simple enemy sprites & shooting
+- [x] **Arcade Engine Foundation (`web/src/features/arcade/`):**
+  - [x] Browser 60 FPS game loop + keyboard input handler (arrow keys / WASD / Space) + on-screen D-Pad
+  - [x] Low-latency binary WebSocket frame streamer (`32×32×3` RGB) with configurable FPS cap
+  - [x] Backend latest-frame-wins queue so BLE latency never buffers stale inputs
+  - [x] Live Score / HUD + BLE FPS & latency telemetry in the web UI
+- [x] **Game 1 — Tetris (`tetris.ts`):**
+  - [x] 10×20 playfield + next-piece preview + ghost shadow + compact pixel score & level readout
+  - [x] Classic wall-kick rotation, soft/hard drop, and line-clear scoring
+- [x] **Game 2 — Retro Space Shooter (`shooter.ts`):**
+  - [x] Smooth 32×32 arcade shmup (player ship, escalating enemy waves, bullets, explosions, lives/wave HUD)
+  - [x] Tuned for high contrast and readability on physical 32×32 LEDs
+- [x] **Game 3 — Mini-Doom (`doom.ts`):**
+  - [x] 2.5D DDA raycaster rendered directly to a 32×32 buffer
+  - [x] Color-coded wall shading with distance fog, weapon & muzzle flash, stalking Imp sprites & hitscan shooting
 
 ---
 
