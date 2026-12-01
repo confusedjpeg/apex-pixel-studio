@@ -39,11 +39,21 @@ For the complete mental model, protocol notes, and data-flow design, see [`ARCHI
 
 **Prerequisites:** Python 3.11+ and Node.js 20+.
 
+### Option A — One-Click Launch (Recommended)
+Double-click **`Launch Apex Studio.bat`** in the project folder! It automatically:
+- Stops any stale server on port `8765`,
+- Runs first-time setup if needed,
+- Starts the auto-reloading local daemon + Web UI at `http://127.0.0.1:8765`, and
+- Opens your browser automatically.
+
+Want a Desktop icon too? Run `.\scripts\create-shortcut.ps1` once in PowerShell.
+
+### Option B — Dev Mode (Vite Hot-Reload)
 ```powershell
 # 1. One-time setup (creates server/.venv and installs web dependencies)
 .\scripts\setup.ps1
 
-# 2. Launch both the BLE daemon (port 8765) and Web Studio (http://localhost:5173)
+# 2. Launch auto-reloading BLE daemon (8765) + Vite Web Studio (auto-opens http://localhost:5173)
 .\scripts\dev.ps1
 ```
 
