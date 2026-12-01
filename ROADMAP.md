@@ -84,8 +84,41 @@ A phased build plan for **Apex Pixel Studio**. Each phase delivers a usable mile
 
 ---
 
+## Phase 5 — Faster Arcade FPS (BLE Delta Streaming) *(Complete)*
+**Goal:** Push real-time Arcade & Stream Lab frame rates well past ~5.5 FPS by sending only changed pixels when possible.
+
+- [x] **Pure Frame Diffing (`server/apex_studio/protocol/delta.py`):** Computes dirty-pixel coordinate batches (`graffiti` opcode) grouped by RGB color, falling back to full DIY frames above 180 changed pixels or 12 color groups
+- [x] **No-Ack Intermediate Burst Pacing (`server/apex_studio/transport/ble.py` & `service.py`):** Intermediate delta packets use write-without-response with final-packet flow fence; identical consecutive frames are skipped with zero BLE traffic
+- [x] **Runtime Stream Mode Switcher (`POST /api/v1/stream/mode`):** Live switch between `DELTA`, `DIY`, and `PNG` directly from **Arcade** and **Stream Lab**, with delta/full/skip telemetry
+
+---
+
+## Phase 6 — Live Desktop Widgets (Productivity & Ambient)
+**Goal:** Turn the 32×32 matrix into a living desk companion with real-time widgets.
+
+- [ ] **Spotify / Now Playing Widget:** Live album art quantized to 32×32 + track/artist ticker
+- [ ] **Animated Weather Widget:** Pixel sun/rain/clouds/snow animation + current temperature & condition
+- [ ] **Pomodoro Focus Overlay:** Work/break session rings, countdown bar, and break chimes integrated with the Scheduler
+
+---
+
+## Phase 7 — Audio-Reactive Visualizer
+**Goal:** Stream live laptop audio / microphone FFT spectrum bars and beat pulses directly to the 32×32 grid.
+
+- [ ] **Local Audio Capture / Web Audio FFT:** Real-time frequency bands + selectable LED color themes
+
+---
+
+## Phase 8 — ASUS Gamepad Support + Classic Arcade Expansion
+**Goal:** Play all 32×32 games using a Bluetooth/USB gamepad (including ASUS controller mapping) and expand the game library.
+
+- [ ] **HTML5 Gamepad API Mapper:** Live button/axis diagnostic & custom profile mapping (ASUS BT/USB controller)
+- [ ] **Snake:** Classic 32×32 grid snake with growing tail, fruit spawns, and speed tiers
+- [ ] **Pong (1P vs AI & 2P):** Single-player vs adaptive AI opponent + local 2-player paddle mode
+- [ ] **Breakout:** Brick-breaker with multi-hit neon bricks, paddle angle physics, and power-ups
+
+---
+
 ## Stretch / Future Ideas
-- [ ] **Live Desktop Widgets:** Spotify/Now-Playing album art, Pomodoro timer, GitHub/build status, CPU/GPU telemetry, weather icons
-- [ ] **Audio Reactive Visualizer:** Local microphone / loopback FFT spectrum streamed to the 32×32 grid
 - [ ] **USB-Serial Transport:** Support for custom-flashed ESP32/RP2040 matrices if ever wired over USB data
-- [ ] **Gamepad Support:** HTML5 Gamepad API so you can play 32×32 arcade games with an Xbox/PS controller
+- [ ] **GitHub / Build Status Widget:** Live repo CI/PR status badge on the matrix

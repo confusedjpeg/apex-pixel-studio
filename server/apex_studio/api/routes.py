@@ -416,3 +416,13 @@ async def dismiss_alarm(request: Request) -> dict[str, Any]:
 async def snooze_alarm(request: Request, body: m.SnoozeBody) -> dict[str, Any]:
     snoozed = await svc(request).snooze_alarm(body.minutes)
     return {"status": svc(request).status(), "snoozed_alarm": snoozed.to_dict() if snoozed else None}
+
+
+@router.post("/stream/mode")
+async def set_stream_mode(request: Request, body: m.StreamModeBody) -> dict[str, Any]:
+    service = svc(request)
+    try:
+        service.set_stream_mode(body.mode)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return service.status()

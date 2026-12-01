@@ -21,6 +21,7 @@ from .commands import (
     scoreboard,
     set_time,
 )
+from .delta import DeltaPlan, build_delta_plan
 from .text import TextColorMode, TextMode, render_cells, text_packet
 from .uploads import diy_image_chunks, gif_chunks, static_image_chunks
 
@@ -29,12 +30,14 @@ __all__ = [
     "ChronographMode",
     "ClockStyle",
     "CountdownMode",
+    "DeltaPlan",
     "Opcode",
     "TextColorMode",
     "TextMode",
     "UploadStatus",
     "brightness",
     "build_command",
+    "build_delta_plan",
     "chronograph",
     "clock",
     "countdown",

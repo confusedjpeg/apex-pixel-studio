@@ -142,16 +142,16 @@ class BleTransport(DisplayTransport):
         except (BleakError, OSError) as e:
             raise TransportError(f"Bluetooth write failed: {e}") from e
 
-    async def send(self, data: bytes, *, expect_ack: bool | None = None) -> None:
+    async def send(self, data: bytes, *, expect_ack: bool | None = None, response: bool = True) -> None:
         async with self._lock:
             client = self._require_client()
-            wait = (is_acknowledged(data) if expect_ack is None else expect_ack) and self._notify_ok
+            wait = (is_acknowledged(data) if expect_ack is None else expect_ack) and self._notify_ok and response
             self._drain()
             packets = [data[i : i + self._packet_size] for i in range(0, len(data), self._packet_size)]
             for i, packet in enumerate(packets):
                 if i:
                     await asyncio.sleep(WRITE_INTERVAL)
-                await self._write(client, packet, response=i == len(packets) - 1)
+                await self._write(client, packet, response=response and (i == len(packets) - 1))
             if wait:
                 await self._wait_command_ack(data)
 

@@ -1,7 +1,13 @@
+export type StreamEncoding = "delta" | "diy" | "png";
+
 export interface StreamStats {
   submitted: number;
   sent: number;
   dropped: number;
+  delta_frames?: number;
+  full_frames?: number;
+  skipped_frames?: number;
+  last_changed_pixels?: number | null;
   fps: number;
   latency_ms: number | null;
 }
@@ -24,7 +30,7 @@ export interface DisplayStatus {
   power: boolean;
   brightness: number;
   flipped: boolean;
-  frame_encoding: "png" | "diy";
+  frame_encoding: StreamEncoding;
   stream: StreamStats;
   active_alarm?: ActiveAlarm | null;
 }
@@ -215,4 +221,5 @@ export const api = {
         minutes,
       }),
   },
+  streamMode: (mode: StreamEncoding) => postJson<DisplayStatus>("/api/v1/stream/mode", { mode }),
 };

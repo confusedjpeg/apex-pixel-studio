@@ -103,3 +103,7 @@ class AlarmBody(BaseModel):
 
 class SnoozeBody(BaseModel):
     minutes: int = Field(default=5, ge=1, le=60)
+
+
+class StreamModeBody(BaseModel):
+    mode: Literal["delta", "diy", "png"]

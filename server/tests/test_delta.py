@@ -1,0 +1,106 @@
+import asyncio
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from apex_studio import protocol
+from apex_studio.api import create_app
+from apex_studio.config import Settings
+from apex_studio.framebuffer import Frame
+from apex_studio.service import DisplayService
+from apex_studio.transport import RecordingTransport
+
+
+def _frame_with_pixels(pixels: dict[tuple[int, int], tuple[int, int, int]]) -> Frame:
+    img = Image.new("RGB", (32, 32), (0, 0, 0))
+    for (x, y), rgb in pixels.items():
+        img.putpixel((x, y), rgb)
+    return Frame.from_image(img)
+
+
+def test_build_delta_plan_cases():
+    f0 = Frame.blank()
+    assert protocol.build_delta_plan(None, f0).use_full_frame is True
+    assert protocol.build_delta_plan(f0, f0).changed_pixels == 0
+    assert protocol.build_delta_plan(f0, f0).packets == []
+
+    # 5 changed pixels across 2 colors -> 2 graffiti packets
+    f1 = _frame_with_pixels(
+        {
+            (1, 2): (255, 0, 0),
+            (3, 4): (255, 0, 0),
+            (5, 6): (255, 0, 0),
+            (10, 10): (0, 255, 0),
+            (11, 10): (0, 255, 0),
+        }
+    )
+    plan = protocol.build_delta_plan(f0, f1)
+    assert plan.use_full_frame is False
+    assert plan.changed_pixels == 5
+    assert len(plan.packets) == 2
+    assert plan.packets[0] == protocol.graffiti((255, 0, 0), [(1, 2), (3, 4), (5, 6)])
+    assert plan.packets[1] == protocol.graffiti((0, 255, 0), [(10, 10), (11, 10)])
+
+    # >180 changed pixels falls back to full frame
+    many = {(i % 32, i // 32): (255, 255, 255) for i in range(185)}
+    assert protocol.build_delta_plan(f0, _frame_with_pixels(many)).use_full_frame is True
+
+    # >12 distinct colors falls back to full frame
+    many_colors = {(i, 0): (i * 15, 10, 20) for i in range(13)}
+    assert protocol.build_delta_plan(f0, _frame_with_pixels(many_colors)).use_full_frame is True
+
+
+async def test_service_delta_streaming_uses_graffiti_and_skips_identical(tmp_path):
+    transports: list[RecordingTransport] = []
+
+    def factory(address: str) -> RecordingTransport:
+        t = RecordingTransport(address)
+        transports.append(t)
+        return t
+
+    async def scanner(timeout: float):
+        return []
+
+    svc = DisplayService(Settings(data_dir=tmp_path, frame_encoding="delta"), transport_factory=factory, scanner=scanner)
+    await svc.start()
+    try:
+        await svc.connect("AA:BB")
+        t = transports[0]
+        t.sent.clear()
+        t.uploads.clear()
+
+        # Frame 1 -> enters DIY mode and sends 1 full DIY frame
+        f1 = _frame_with_pixels({(2, 2): (255, 176, 0)})
+        svc.submit_frame(f1)
+        await asyncio.sleep(0.05)
+        assert svc.stream_stats.full_frames == 1
+        assert len(t.uploads) == 1
+        assert t.sent[0] == protocol.diy_mode(1)
+
+        # Frame 2 -> 3 changed pixels -> sends graffiti delta packet, no full upload
+        f2 = _frame_with_pixels({(2, 2): (255, 176, 0), (4, 4): (0, 255, 0), (5, 5): (0, 255, 0)})
+        svc.submit_frame(f2)
+        await asyncio.sleep(0.05)
+        assert svc.stream_stats.delta_frames == 1
+        assert svc.stream_stats.last_changed_pixels == 2
+        assert len(t.uploads) == 1
+        assert t.sent[-1] == protocol.graffiti((0, 255, 0), [(4, 4), (5, 5)])
+
+        # Frame 3 -> identical to Frame 2 -> skipped
+        svc.submit_frame(f2)
+        await asyncio.sleep(0.05)
+        assert svc.stream_stats.skipped_frames == 1
+        assert svc.stream_stats.sent == 2
+    finally:
+        await svc.stop()
+
+
+def test_stream_mode_rest_endpoint(tmp_path):
+    svc = DisplayService(Settings(data_dir=tmp_path))
+    with TestClient(create_app(svc)) as client:
+        assert client.get("/api/v1/status").json()["frame_encoding"] == "delta"
+        r = client.post("/api/v1/stream/mode", json={"mode": "png"})
+        assert r.status_code == 200 and r.json()["frame_encoding"] == "png"
+        r2 = client.post("/api/v1/stream/mode", json={"mode": "diy"})
+        assert r2.status_code == 200 and r2.json()["frame_encoding"] == "diy"
+        assert client.post("/api/v1/stream/mode", json={"mode": "invalid"}).status_code == 422

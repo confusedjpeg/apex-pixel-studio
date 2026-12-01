@@ -34,7 +34,7 @@ class RecordingTransport(DisplayTransport):
     async def disconnect(self) -> None:
         self._connected = False
 
-    async def send(self, data: bytes, *, expect_ack: bool | None = None) -> None:
+    async def send(self, data: bytes, *, expect_ack: bool | None = None, response: bool = True) -> None:
         if self.fail or not self._connected:
             raise TransportError("not connected")
         self.sent.append(bytes(data))

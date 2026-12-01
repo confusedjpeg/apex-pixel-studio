@@ -185,7 +185,13 @@ export function App() {
             </nav>
 
             {tab === "arcade" && (
-              <ArcadePanel status={status} wsConnected={wsConnected} sendFrame={sendFrame} />
+              <ArcadePanel
+                status={status}
+                wsConnected={wsConnected}
+                sendFrame={sendFrame}
+                onStatus={setStatus}
+                onError={setError}
+              />
             )}
             {tab === "editor" && (
               <PixelEditor
@@ -220,7 +226,13 @@ export function App() {
             {tab === "timers" && <TimersPanel onStatus={setStatus} onError={setError} />}
             {tab === "scoreboard" && <ScoreboardPanel onStatus={setStatus} onError={setError} />}
             {tab === "stream" && (
-              <StreamPanel status={status} wsConnected={wsConnected} sendFrame={sendFrame} />
+              <StreamPanel
+                status={status}
+                wsConnected={wsConnected}
+                sendFrame={sendFrame}
+                onStatus={setStatus}
+                onError={setError}
+              />
             )}
           </section>
         </div>

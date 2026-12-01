@@ -15,8 +15,8 @@ class Settings:
     port: int = 8765
     # Connect to this BLE address on startup (optional).
     device_address: str | None = None
-    # How streamed frames are sent to the panel: "png" (static image upload) or "diy" (raw RGB in DIY mode).
-    frame_encoding: str = "png"
+    # How streamed frames are sent to the panel: "delta" (dirty-pixel graffiti), "diy", or "png".
+    frame_encoding: str = "delta"
     # How often the browser preview is refreshed.
     preview_fps: float = 12.0
     # Where local library assets and schedules are persisted.
@@ -25,8 +25,8 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         encoding = os.getenv("APEX_FRAME_ENCODING", cls.frame_encoding).lower()
-        if encoding not in ("png", "diy"):
-            raise ValueError("APEX_FRAME_ENCODING must be 'png' or 'diy'")
+        if encoding not in ("delta", "png", "diy"):
+            raise ValueError("APEX_FRAME_ENCODING must be 'delta', 'png', or 'diy'")
         data_env = os.getenv("APEX_DATA_DIR")
         return cls(
             host=os.getenv("APEX_HOST", cls.host),

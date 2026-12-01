@@ -47,12 +47,33 @@ class StreamStats:
         self.submitted = 0
         self.sent = 0
         self.dropped = 0
+        self.delta_frames = 0
+        self.full_frames = 0
+        self.skipped_frames = 0
+        self.last_changed_pixels: int | None = None
         self.last_latency_ms: float | None = None
         self._sent_times: list[float] = []
 
-    def mark_sent(self, latency: float) -> None:
+    def reset(self) -> None:
+        self.submitted = 0
+        self.sent = 0
+        self.dropped = 0
+        self.delta_frames = 0
+        self.full_frames = 0
+        self.skipped_frames = 0
+        self.last_changed_pixels = None
+        self.last_latency_ms = None
+        self._sent_times = []
+
+    def mark_sent(self, latency: float, *, kind: str = "full", changed_pixels: int | None = None) -> None:
         now = time.monotonic()
         self.sent += 1
+        if kind == "delta":
+            self.delta_frames += 1
+        else:
+            self.full_frames += 1
+        if changed_pixels is not None:
+            self.last_changed_pixels = changed_pixels
         self.last_latency_ms = round(latency * 1000, 1)
         self._sent_times = [t for t in self._sent_times if now - t < 2.0] + [now]
 
@@ -65,6 +86,10 @@ class StreamStats:
             "submitted": self.submitted,
             "sent": self.sent,
             "dropped": self.dropped,
+            "delta_frames": self.delta_frames,
+            "full_frames": self.full_frames,
+            "skipped_frames": self.skipped_frames,
+            "last_changed_pixels": self.last_changed_pixels,
             "fps": self.fps,
             "latency_ms": self.last_latency_ms,
         }
@@ -98,6 +123,8 @@ class DisplayService:
         self._active_alarm: dict[str, Any] | None = None
         self._pre_alarm_snapshot: tuple[bool, int, str, dict[str, Any]] | None = None
         self._fired_keys: set[tuple[str, str]] = set()
+        self._stream_mode: str = self.settings.frame_encoding
+        self._last_sent_frame: Frame | None = None
         self._diy_active = False
         self._connect_lock = asyncio.Lock()
 
@@ -171,6 +198,7 @@ class DisplayService:
             self.transport = transport
             self.connection = "connected"
             self._diy_active = False
+            self._last_sent_frame = None
             self._save_last_device(address)
         # best effort: keep the device clock right and match the simulator's brightness
         try:
@@ -210,19 +238,65 @@ class DisplayService:
             return
         assert self.transport is not None
         try:
-            if self.settings.frame_encoding == "diy":
-                if not self._diy_active:
-                    await self.transport.send(protocol.diy_mode(1), expect_ack=False)
-                    self._diy_active = True
-                await self.transport.upload(protocol.diy_image_chunks(frame.data))
-            else:
-                await self.transport.upload(protocol.static_image_chunks(frame.to_png()))
+            await self.transport.upload(protocol.static_image_chunks(frame.to_png()))
         except TransportError as e:
             self.last_error = str(e)
             raise DeviceError(str(e)) from e
 
+    async def _upload_stream_frame(self, frame: Frame) -> tuple[bool, str, int]:
+        """Pushes a streamed frame according to `self._stream_mode`. Returns (sent, kind, changed_pixels)."""
+        if not self.connected:
+            return False, "full", 0
+        assert self.transport is not None
+        mode = self._stream_mode
+        try:
+            if mode == "delta":
+                plan = protocol.build_delta_plan(self._last_sent_frame, frame)
+                if plan.changed_pixels == 0 and not plan.use_full_frame:
+                    self.stream_stats.skipped_frames += 1
+                    return False, "delta", 0
+                if not self._diy_active:
+                    await self.transport.send(protocol.diy_mode(1), expect_ack=False, response=True)
+                    self._diy_active = True
+                if plan.use_full_frame:
+                    await self.transport.upload(protocol.diy_image_chunks(frame.data))
+                    self._last_sent_frame = frame
+                    return True, "full", plan.changed_pixels
+                total_pkts = len(plan.packets)
+                for idx, pkt in enumerate(plan.packets):
+                    is_last = idx == total_pkts - 1
+                    if idx:
+                        await asyncio.sleep(0.01)
+                    await self.transport.send(pkt, expect_ack=False, response=is_last)
+                self._last_sent_frame = frame
+                return True, "delta", plan.changed_pixels
+
+            if mode == "diy":
+                if not self._diy_active:
+                    await self.transport.send(protocol.diy_mode(1), expect_ack=False, response=True)
+                    self._diy_active = True
+                await self.transport.upload(protocol.diy_image_chunks(frame.data))
+                self._last_sent_frame = frame
+                return True, "full", 1024
+
+            await self.transport.upload(protocol.static_image_chunks(frame.to_png()))
+            self._last_sent_frame = frame
+            return True, "full", 1024
+        except TransportError as e:
+            self.last_error = str(e)
+            raise DeviceError(str(e)) from e
+
+    def set_stream_mode(self, mode: str) -> None:
+        if mode not in ("delta", "diy", "png"):
+            raise ValueError("stream mode must be 'delta', 'diy', or 'png'")
+        self._stream_mode = mode
+        self._diy_active = False
+        self._last_sent_frame = None
+        self.stream_stats.reset()
+
     def _leave_stream(self) -> None:
         self._pending_frame = None
+        self._last_sent_frame = None
         self._diy_active = False
 
     # ---- display controls ----------------------------------------------------------------------------------
@@ -327,8 +401,9 @@ class DisplayService:
                 continue
             started = time.monotonic()
             try:
-                await self._upload_frame(frame)
-                self.stream_stats.mark_sent(time.monotonic() - started)
+                did_send, kind, changed = await self._upload_stream_frame(frame)
+                if did_send:
+                    self.stream_stats.mark_sent(time.monotonic() - started, kind=kind, changed_pixels=changed)
             except DeviceError as e:
                 log.warning("frame upload failed: %s", e)
                 await asyncio.sleep(0.25)
@@ -527,7 +602,7 @@ class DisplayService:
             "power": s.power,
             "brightness": s.brightness,
             "flipped": s.flipped,
-            "frame_encoding": self.settings.frame_encoding,
+            "frame_encoding": self._stream_mode,
             "stream": self.stream_stats.to_dict(),
             "active_alarm": self._active_alarm,
         }

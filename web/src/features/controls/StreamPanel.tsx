@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
-import type { DisplayStatus } from "../../lib/api";
+import { api, type DisplayStatus, type StreamEncoding } from "../../lib/api";
 import { renderBounceFrame, renderPlasmaFrame } from "../../lib/frame";
 
 interface Props {
   status: DisplayStatus | null;
   wsConnected: boolean;
   sendFrame: (frame: Uint8Array) => boolean;
+  onStatus: (s: DisplayStatus) => void;
+  onError: (msg: string | null) => void;
 }
 
-export function StreamPanel({ status, wsConnected, sendFrame }: Props) {
+export function StreamPanel({ status, wsConnected, sendFrame, onStatus, onError }: Props) {
   const [running, setRunning] = useState(false);
   const [pattern, setPattern] = useState<"plasma" | "bounce">("bounce");
-  const [targetFps, setTargetFps] = useState(12);
+  const [targetFps, setTargetFps] = useState(15);
 
   useEffect(() => {
     if (!running) return;
@@ -25,14 +27,25 @@ export function StreamPanel({ status, wsConnected, sendFrame }: Props) {
   }, [running, pattern, targetFps, sendFrame]);
 
   const stats = status?.stream;
+  const encoding = status?.frame_encoding ?? "delta";
+
+  const setBleMode = async (mode: StreamEncoding) => {
+    onError(null);
+    try {
+      onStatus(await api.streamMode(mode));
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Could not change stream mode");
+    }
+  };
 
   return (
     <div className="stack">
       <p className="card-sub" style={{ margin: 0 }}>
-        Tests the real-time WebSocket → BLE frame pipeline (latest-frame-wins queue) that Phase 4 retro games will use.
+        Tests the real-time WebSocket → BLE frame pipeline. <strong>DELTA</strong> sends only changed pixels (~2–3× faster
+        for games like Tetris &amp; Bounce); <strong>DIY</strong> sends raw RGB; <strong>PNG</strong> sends compressed full frames.
       </p>
 
-      <div className="row">
+      <div className="row" style={{ justifyContent: "space-between" }}>
         <div className="segmented">
           <button className={pattern === "bounce" ? "active" : ""} onClick={() => setPattern("bounce")}>
             Bounce Sprite
@@ -40,6 +53,14 @@ export function StreamPanel({ status, wsConnected, sendFrame }: Props) {
           <button className={pattern === "plasma" ? "active" : ""} onClick={() => setPattern("plasma")}>
             Plasma Wave
           </button>
+        </div>
+
+        <div className="segmented" aria-label="Stream encoding">
+          {(["delta", "diy", "png"] as const).map((m) => (
+            <button key={m} className={encoding === m ? "active" : ""} onClick={() => void setBleMode(m)}>
+              {m.toUpperCase()}
+            </button>
+          ))}
         </div>
 
         <button
@@ -76,12 +97,16 @@ export function StreamPanel({ status, wsConnected, sendFrame }: Props) {
           <strong>{stats?.latency_ms != null ? `${stats.latency_ms}ms` : "—"}</strong>
         </div>
         <div className="telemetry-cell">
-          <span>Sent</span>
-          <strong>{stats?.sent ?? 0}</strong>
+          <span>Delta / Full</span>
+          <strong>
+            {stats?.delta_frames ?? 0} / {stats?.full_frames ?? 0}
+          </strong>
         </div>
         <div className="telemetry-cell">
-          <span>Dropped</span>
-          <strong>{stats?.dropped ?? 0}</strong>
+          <span>Dropped / Skip</span>
+          <strong>
+            {stats?.dropped ?? 0} / {stats?.skipped_frames ?? 0}
+          </strong>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { DisplayStatus } from "../../lib/api";
+import { api, type DisplayStatus, type StreamEncoding } from "../../lib/api";
 import { HEIGHT, WIDTH, createBlankFrame } from "../../lib/frame";
 import { MiniDoomGame } from "./doom";
 import type { ArcadeGame, GameHud, GameId } from "./pixelDraw";
@@ -10,6 +10,8 @@ interface Props {
   status: DisplayStatus | null;
   wsConnected: boolean;
   sendFrame: (frame: Uint8Array) => boolean;
+  onStatus: (s: DisplayStatus) => void;
+  onError: (msg: string | null) => void;
 }
 
 const CAPTURED_KEYS = new Set([
@@ -32,11 +34,11 @@ function makeGame(id: GameId): ArcadeGame {
   return new TetrisGame();
 }
 
-export function ArcadePanel({ status, wsConnected, sendFrame }: Props) {
+export function ArcadePanel({ status, wsConnected, sendFrame, onStatus, onError }: Props) {
   const [gameId, setGameId] = useState<GameId>("tetris");
   const [playing, setPlaying] = useState(false);
   const [streamToPanel, setStreamToPanel] = useState(true);
-  const [streamFps, setStreamFps] = useState(10);
+  const [streamFps, setStreamFps] = useState(15);
 
   const gameRef = useRef<ArcadeGame>(makeGame("tetris"));
   const frameRef = useRef<Uint8Array>(createBlankFrame());
@@ -175,6 +177,16 @@ export function ArcadePanel({ status, wsConnected, sendFrame }: Props) {
 
   const g = gameRef.current;
   const stats = status?.stream;
+  const encoding = status?.frame_encoding ?? "delta";
+
+  const setBleMode = async (mode: StreamEncoding) => {
+    onError(null);
+    try {
+      onStatus(await api.streamMode(mode));
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Could not change stream mode");
+    }
+  };
 
   return (
     <div className="stack">
@@ -271,21 +283,35 @@ export function ArcadePanel({ status, wsConnected, sendFrame }: Props) {
           </label>
 
           {streamToPanel && (
-            <div className="field">
-              <label htmlFor="arcade-fps">
-                <span>Panel Stream Cap</span>
-                <strong>
-                  {streamFps} FPS {stats?.latency_ms != null ? `· ${stats.latency_ms}ms` : ""}
-                </strong>
-              </label>
-              <input
-                id="arcade-fps"
-                type="range"
-                min={4}
-                max={20}
-                value={streamFps}
-                onChange={(e) => setStreamFps(Number(e.target.value))}
-              />
+            <div className="stack">
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="card-sub">BLE Mode</span>
+                <div className="segmented">
+                  {(["delta", "diy", "png"] as const).map((m) => (
+                    <button key={m} className={encoding === m ? "active" : ""} onClick={() => void setBleMode(m)}>
+                      {m.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="arcade-fps">
+                  <span>Panel Stream Cap</span>
+                  <strong>
+                    {streamFps} FPS {stats?.latency_ms != null ? `· ${stats.latency_ms}ms` : ""}
+                    {stats?.delta_frames ? ` · ${stats.delta_frames}Δ` : ""}
+                  </strong>
+                </label>
+                <input
+                  id="arcade-fps"
+                  type="range"
+                  min={4}
+                  max={25}
+                  value={streamFps}
+                  onChange={(e) => setStreamFps(Number(e.target.value))}
+                />
+              </div>
             </div>
           )}
         </div>

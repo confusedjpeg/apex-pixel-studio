@@ -33,7 +33,7 @@ class DisplayTransport(ABC):
     async def disconnect(self) -> None: ...
 
     @abstractmethod
-    async def send(self, data: bytes, *, expect_ack: bool | None = None) -> None:
+    async def send(self, data: bytes, *, expect_ack: bool | None = None, response: bool = True) -> None:
         """Sends one command (split into BLE writes as needed). `expect_ack=None` decides by opcode."""
 
     @abstractmethod
