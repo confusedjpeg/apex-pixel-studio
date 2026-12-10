@@ -67,6 +67,7 @@ async def test_service_delta_streaming_uses_graffiti_and_skips_identical(tmp_pat
         await svc.connect("AA:BB")
         t = transports[0]
         t.sent.clear()
+        t.sent_responses.clear()
         t.uploads.clear()
 
         # Frame 1 -> enters DIY mode and sends 1 full DIY frame
@@ -77,14 +78,16 @@ async def test_service_delta_streaming_uses_graffiti_and_skips_identical(tmp_pat
         assert len(t.uploads) == 1
         assert t.sent[0] == protocol.diy_mode(1)
 
-        # Frame 2 -> 3 changed pixels -> sends graffiti delta packet, no full upload
-        f2 = _frame_with_pixels({(2, 2): (255, 176, 0), (4, 4): (0, 255, 0), (5, 5): (0, 255, 0)})
+        # Frame 2 -> 3 changed pixels (1 erased, 2 added) -> every graffiti batch uses response=True
+        f2 = _frame_with_pixels({(4, 4): (0, 255, 0), (5, 5): (0, 255, 0)})
         svc.submit_frame(f2)
         await asyncio.sleep(0.05)
         assert svc.stream_stats.delta_frames == 1
-        assert svc.stream_stats.last_changed_pixels == 2
+        assert svc.stream_stats.last_changed_pixels == 3
         assert len(t.uploads) == 1
-        assert t.sent[-1] == protocol.graffiti((0, 255, 0), [(4, 4), (5, 5)])
+        assert all(t.sent_responses)
+        assert protocol.graffiti((0, 0, 0), [(2, 2)]) in t.sent
+        assert protocol.graffiti((0, 255, 0), [(4, 4), (5, 5)]) in t.sent
 
         # Frame 3 -> identical to Frame 2 -> skipped
         svc.submit_frame(f2)

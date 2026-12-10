@@ -16,6 +16,7 @@ class RecordingTransport(DisplayTransport):
         self.upload_delay = upload_delay
         self.fail = fail
         self.sent: list[bytes] = []
+        self.sent_responses: list[bool] = []
         self.uploads: list[list[bytes]] = []
 
     @property
@@ -38,6 +39,7 @@ class RecordingTransport(DisplayTransport):
         if self.fail or not self._connected:
             raise TransportError("not connected")
         self.sent.append(bytes(data))
+        self.sent_responses.append(response)
 
     async def upload(self, chunks: Sequence[bytes]) -> None:
         if self.fail or not self._connected:

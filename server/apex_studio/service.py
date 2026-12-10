@@ -23,6 +23,8 @@ from .widgets import WidgetManager
 
 log = logging.getLogger(__name__)
 
+DELTA_KEYFRAME_INTERVAL = 45
+
 TransportFactory = Callable[[str], DisplayTransport]
 Scanner = Callable[[float], Awaitable[list[Any]]]
 
@@ -127,6 +129,7 @@ class DisplayService:
         self._fired_keys: set[tuple[str, str]] = set()
         self._stream_mode: str = self.settings.frame_encoding
         self._last_sent_frame: Frame | None = None
+        self._deltas_since_keyframe: int = 0
         self._diy_active = False
         self._connect_lock = asyncio.Lock()
 
@@ -202,6 +205,7 @@ class DisplayService:
             self.connection = "connected"
             self._diy_active = False
             self._last_sent_frame = None
+            self._deltas_since_keyframe = 0
             self._save_last_device(address)
         # best effort: keep the device clock right and match the simulator's brightness
         try:
@@ -261,17 +265,16 @@ class DisplayService:
                 if not self._diy_active:
                     await self.transport.send(protocol.diy_mode(1), expect_ack=False, response=True)
                     self._diy_active = True
-                if plan.use_full_frame:
+                if plan.use_full_frame or self._deltas_since_keyframe >= DELTA_KEYFRAME_INTERVAL:
                     await self.transport.upload(protocol.diy_image_chunks(frame.data))
                     self._last_sent_frame = frame
+                    self._deltas_since_keyframe = 0
                     return True, "full", plan.changed_pixels
-                total_pkts = len(plan.packets)
-                for idx, pkt in enumerate(plan.packets):
-                    is_last = idx == total_pkts - 1
-                    if idx:
-                        await asyncio.sleep(0.01)
-                    await self.transport.send(pkt, expect_ack=False, response=is_last)
+                for pkt in plan.packets:
+                    # Every graffiti batch must use write-with-response so the panel never drops erase-to-black packets.
+                    await self.transport.send(pkt, expect_ack=False, response=True)
                 self._last_sent_frame = frame
+                self._deltas_since_keyframe += 1
                 return True, "delta", plan.changed_pixels
 
             if mode == "diy":
@@ -295,12 +298,14 @@ class DisplayService:
         self._stream_mode = mode
         self._diy_active = False
         self._last_sent_frame = None
+        self._deltas_since_keyframe = 0
         self.stream_stats.reset()
 
     def _leave_stream(self) -> None:
         self.widgets.cancel_sync()
         self._pending_frame = None
         self._last_sent_frame = None
+        self._deltas_since_keyframe = 0
         self._diy_active = False
 
     # ---- display controls ----------------------------------------------------------------------------------
