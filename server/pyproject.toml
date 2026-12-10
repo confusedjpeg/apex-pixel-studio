@@ -14,6 +14,8 @@ dependencies = [
   "bleak>=0.22",
   "pillow>=10.1",
   "python-multipart>=0.0.9",
+  "httpx>=0.27",
+  "winrt-Windows.Media.Control>=3.0; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

@@ -19,6 +19,7 @@ from .protocol.commands import RGB
 from .scheduler import AlarmItem, ScheduleRule, ScheduleStore
 from .simulator import DisplaySimulator
 from .transport.base import DisplayTransport, TransportError
+from .widgets import WidgetManager
 
 log = logging.getLogger(__name__)
 
@@ -108,6 +109,7 @@ class DisplayService:
         self.simulator = simulator or DisplaySimulator()
         self.library = AssetLibrary(self.settings.data_dir / "library")
         self.scheduler = ScheduleStore(self.settings.data_dir / "studio.db")
+        self.widgets = WidgetManager(self)
         self._last_device_file = self.settings.data_dir / "last_device.json"
         self._factory = transport_factory
         self._scanner = scanner
@@ -160,6 +162,7 @@ class DisplayService:
             log.warning("auto-connect failed: %s", e)
 
     async def stop(self) -> None:
+        await self.widgets.stop()
         for task in (self._alarm_task, self._scheduler_task, self._worker):
             if task:
                 task.cancel()
@@ -295,6 +298,7 @@ class DisplayService:
         self.stream_stats.reset()
 
     def _leave_stream(self) -> None:
+        self.widgets.cancel_sync()
         self._pending_frame = None
         self._last_sent_frame = None
         self._diy_active = False
@@ -605,6 +609,7 @@ class DisplayService:
             "frame_encoding": self._stream_mode,
             "stream": self.stream_stats.to_dict(),
             "active_alarm": self._active_alarm,
+            "widget": self.widgets.summary(),
         }
 
 

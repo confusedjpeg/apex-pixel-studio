@@ -21,6 +21,66 @@ export interface ActiveAlarm {
   started_at: string;
 }
 
+export interface WidgetSummary {
+  active: "none" | "now_playing" | "weather" | "pomodoro";
+  pomodoro_chime_nonce: number;
+  pomodoro_chime: boolean;
+}
+
+export interface TrackInfo {
+  title: string;
+  artist: string;
+  album: string;
+  source: string;
+  is_playing: boolean;
+  has_art: boolean;
+}
+
+export interface WeatherSnapshot {
+  city: string;
+  country: string;
+  temp: number;
+  temp_display: string;
+  unit: "C" | "F";
+  weather_code: number;
+  condition: string;
+  label: string;
+  is_day: boolean;
+  humidity: number | null;
+  wind_kmh: number | null;
+  fetched_at: string;
+}
+
+export interface PomodoroState {
+  focus_min: number;
+  short_break_min: number;
+  long_break_min: number;
+  sessions_before_long: number;
+  chime: boolean;
+  phase: "focus" | "short_break" | "long_break";
+  remaining_sec: number;
+  total_sec: number;
+  running: boolean;
+  completed_sessions: number;
+  chime_nonce: number;
+}
+
+export interface WidgetsState {
+  active: "none" | "now_playing" | "weather" | "pomodoro";
+  now_playing: {
+    style: "album_art" | "album_eq";
+    track: TrackInfo | null;
+    art_b64: string | null;
+  };
+  weather: {
+    city: string;
+    unit: "C" | "F";
+    data: WeatherSnapshot | null;
+    error: string | null;
+  };
+  pomodoro: PomodoroState;
+}
+
 export interface DisplayStatus {
   connection: "disconnected" | "connecting" | "connected" | "lost";
   address: string | null;
@@ -33,6 +93,7 @@ export interface DisplayStatus {
   frame_encoding: StreamEncoding;
   stream: StreamStats;
   active_alarm?: ActiveAlarm | null;
+  widget?: WidgetSummary;
 }
 
 export type ScheduleActionType = "clock" | "text" | "color" | "asset" | "brightness" | "power";
@@ -222,4 +283,23 @@ export const api = {
       }),
   },
   streamMode: (mode: StreamEncoding) => postJson<DisplayStatus>("/api/v1/stream/mode", { mode }),
+  widgets: {
+    get: () => request<WidgetsState>("/api/v1/widgets"),
+    stop: () => postJson<{ widgets: WidgetsState; status: DisplayStatus }>("/api/v1/widgets/stop"),
+    startNowPlaying: (style: "album_art" | "album_eq") =>
+      postJson<{ widgets: WidgetsState; status: DisplayStatus }>("/api/v1/widgets/now-playing/start", { style }),
+    startWeather: (city: string, unit: "C" | "F") =>
+      postJson<{ widgets: WidgetsState; status: DisplayStatus }>("/api/v1/widgets/weather/start", { city, unit }),
+    refreshWeather: () =>
+      postJson<{ widgets: WidgetsState; status: DisplayStatus }>("/api/v1/widgets/weather/refresh"),
+    pomodoroConfig: (payload: {
+      focus_min: number;
+      short_break_min: number;
+      long_break_min: number;
+      sessions_before_long: number;
+      chime: boolean;
+    }) => postJson<{ widgets: WidgetsState; status: DisplayStatus }>("/api/v1/widgets/pomodoro/config", payload),
+    pomodoroAction: (action: "start" | "pause" | "resume" | "skip" | "reset") =>
+      postJson<{ widgets: WidgetsState; status: DisplayStatus }>("/api/v1/widgets/pomodoro/action", { action }),
+  },
 };

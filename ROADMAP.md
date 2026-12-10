@@ -93,12 +93,12 @@ A phased build plan for **Apex Pixel Studio**. Each phase delivers a usable mile
 
 ---
 
-## Phase 6 — Live Desktop Widgets (Productivity & Ambient)
+## Phase 6 — Live Desktop Widgets (Productivity & Ambient) *(Complete)*
 **Goal:** Turn the 32×32 matrix into a living desk companion with real-time widgets.
 
-- [ ] **Spotify / Now Playing Widget:** Live album art quantized to 32×32 + track/artist ticker
-- [ ] **Animated Weather Widget:** Pixel sun/rain/clouds/snow animation + current temperature & condition
-- [ ] **Pomodoro Focus Overlay:** Work/break session rings, countdown bar, and break chimes integrated with the Scheduler
+- [x] **Spotify / Now Playing Widget (`server/apex_studio/now_playing.py`):** Reads Windows Media Controls (`winrt-Windows.Media.Control`) with zero API keys, quantizes live album art to 32×32, and animates `Full Cover` or `Cover + EQ Bars`
+- [x] **Animated Weather Widget (`server/apex_studio/weather.py`):** Keyless Open-Meteo geocoding & live conditions with 6 animated 32×32 weather scenes (sun rays, moon & stars, clouds, rain, snow, storm lightning) + `°C`/`°F` readout
+- [x] **Pomodoro Focus Overlay (`server/apex_studio/widgets.py` & `WidgetsPanel.tsx`):** Configurable Focus / Short Break / Long Break timer with 32×32 perimeter progress ring, session dots, and completion chime
 
 ---
 

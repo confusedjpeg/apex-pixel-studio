@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DevicePanel } from "./components/DevicePanel";
 import { MatrixPreview } from "./components/MatrixPreview";
 import { ClockPanel } from "./features/controls/ClockPanel";
@@ -12,13 +12,26 @@ import { ArcadePanel } from "./features/arcade/ArcadePanel";
 import { SchedulerPanel } from "./features/scheduler/SchedulerPanel";
 import { LibraryPanel } from "./features/studio/LibraryPanel";
 import { PixelEditor, type LoadedEditorProject } from "./features/studio/PixelEditor";
+import { WidgetsPanel } from "./features/widgets/WidgetsPanel";
 import { api } from "./lib/api";
 import { useDisplayStream } from "./lib/useDisplayStream";
 
-type TabId = "arcade" | "clock" | "text" | "timers" | "scoreboard" | "media" | "editor" | "library" | "scheduler" | "stream";
+type TabId =
+  | "arcade"
+  | "widgets"
+  | "clock"
+  | "text"
+  | "timers"
+  | "scoreboard"
+  | "media"
+  | "editor"
+  | "library"
+  | "scheduler"
+  | "stream";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "arcade", label: "Arcade" },
+  { id: "widgets", label: "Widgets" },
   { id: "editor", label: "Pixel Editor" },
   { id: "media", label: "Image & GIF" },
   { id: "library", label: "Library" },
@@ -53,13 +66,25 @@ function playChime() {
 
 export function App() {
   const { frame, status, wsConnected, sendFrame, setStatus } = useDisplayStream();
-  const [tab, setTab] = useState<TabId>("arcade");
+  const [tab, setTab] = useState<TabId>("widgets");
   const [ledStyle, setLedStyle] = useState<"led" | "raw">("led");
   const [error, setError] = useState<string | null>(null);
   const [libraryVersion, setLibraryVersion] = useState(0);
   const [loadedProject, setLoadedProject] = useState<LoadedEditorProject | null>(null);
+  const lastPomoChimeRef = useRef<number>(0);
 
   const activeAlarm = status?.active_alarm ?? null;
+  const pomoNonce = status?.widget?.pomodoro_chime_nonce ?? 0;
+  const pomoChimeEnabled = status?.widget?.pomodoro_chime ?? true;
+
+  useEffect(() => {
+    if (pomoNonce > lastPomoChimeRef.current) {
+      if (lastPomoChimeRef.current >= 0 && pomoChimeEnabled && pomoNonce > 0) {
+        playChime();
+      }
+      lastPomoChimeRef.current = pomoNonce;
+    }
+  }, [pomoNonce, pomoChimeEnabled]);
 
   // Play gentle periodic chime in browser while an alarm with chime=true is active
   useEffect(() => {
@@ -83,7 +108,7 @@ export function App() {
           </div>
           <div>
             <h1>APEX PIXEL STUDIO</h1>
-            <p>32×32 Local Hardware Console · Art, Schedule &amp; Arcade</p>
+            <p>32×32 Local Hardware Console · Arcade, Widgets &amp; Studio</p>
           </div>
         </div>
 
@@ -193,6 +218,7 @@ export function App() {
                 onError={setError}
               />
             )}
+            {tab === "widgets" && <WidgetsPanel onStatus={setStatus} onError={setError} />}
             {tab === "editor" && (
               <PixelEditor
                 loadedProject={loadedProject}

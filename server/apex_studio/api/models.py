@@ -107,3 +107,24 @@ class SnoozeBody(BaseModel):
 
 class StreamModeBody(BaseModel):
     mode: Literal["delta", "diy", "png"]
+
+
+class NowPlayingBody(BaseModel):
+    style: Literal["album_art", "album_eq"] = "album_art"
+
+
+class WeatherBody(BaseModel):
+    city: str = Field(min_length=1, max_length=80)
+    unit: Literal["C", "F"] = "C"
+
+
+class PomodoroConfigBody(BaseModel):
+    focus_min: int = Field(default=25, ge=1, le=90)
+    short_break_min: int = Field(default=5, ge=1, le=30)
+    long_break_min: int = Field(default=15, ge=1, le=60)
+    sessions_before_long: int = Field(default=4, ge=1, le=8)
+    chime: bool = True
+
+
+class PomodoroActionBody(BaseModel):
+    action: Literal["start", "pause", "resume", "skip", "reset"]

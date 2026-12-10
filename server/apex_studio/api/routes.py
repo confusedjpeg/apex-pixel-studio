@@ -426,3 +426,67 @@ async def set_stream_mode(request: Request, body: m.StreamModeBody) -> dict[str,
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return service.status()
+
+
+# ---- Phase 6: Live Desktop Widgets -------------------------------------------------------------------------
+@router.get("/widgets")
+async def get_widgets(request: Request) -> dict[str, Any]:
+    return svc(request).widgets.state_dict()
+
+
+@router.post("/widgets/stop")
+async def stop_widget(request: Request) -> dict[str, Any]:
+    service = svc(request)
+    await service.widgets.stop()
+    return {"widgets": service.widgets.state_dict(), "status": service.status()}
+
+
+@router.post("/widgets/now-playing/start")
+async def start_now_playing(request: Request, body: m.NowPlayingBody) -> dict[str, Any]:
+    service = svc(request)
+    await service.widgets.start_now_playing(style=body.style)
+    return {"widgets": service.widgets.state_dict(), "status": service.status()}
+
+
+@router.post("/widgets/weather/start")
+async def start_weather(request: Request, body: m.WeatherBody) -> dict[str, Any]:
+    service = svc(request)
+    try:
+        await service.widgets.start_weather(body.city, unit=body.unit)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Weather lookup failed: {e}") from e
+    return {"widgets": service.widgets.state_dict(), "status": service.status()}
+
+
+@router.post("/widgets/weather/refresh")
+async def refresh_weather(request: Request) -> dict[str, Any]:
+    service = svc(request)
+    try:
+        await service.widgets.refresh_weather()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Weather refresh failed: {e}") from e
+    return {"widgets": service.widgets.state_dict(), "status": service.status()}
+
+
+@router.post("/widgets/pomodoro/config")
+async def config_pomodoro(request: Request, body: m.PomodoroConfigBody) -> dict[str, Any]:
+    service = svc(request)
+    service.widgets.configure_pomodoro(
+        focus_min=body.focus_min,
+        short_break_min=body.short_break_min,
+        long_break_min=body.long_break_min,
+        sessions_before_long=body.sessions_before_long,
+        chime=body.chime,
+    )
+    return {"widgets": service.widgets.state_dict(), "status": service.status()}
+
+
+@router.post("/widgets/pomodoro/action")
+async def action_pomodoro(request: Request, body: m.PomodoroActionBody) -> dict[str, Any]:
+    service = svc(request)
+    await service.widgets.pomodoro_action(body.action)
+    return {"widgets": service.widgets.state_dict(), "status": service.status()}
