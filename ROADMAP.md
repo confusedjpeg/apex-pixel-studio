@@ -102,10 +102,10 @@ A phased build plan for **Apex Pixel Studio**. Each phase delivers a usable mile
 
 ---
 
-## Phase 7 — Audio-Reactive Visualizer
+## Phase 7 — Audio-Reactive Visualizer *(Complete)*
 **Goal:** Stream live laptop audio / microphone FFT spectrum bars and beat pulses directly to the 32×32 grid.
 
-- [ ] **Local Audio Capture / Web Audio FFT:** Real-time frequency bands + selectable LED color themes
+- [x] **Local Audio Capture / Web Audio FFT (`VisualizerPanel.tsx` & `visualizerEngine.ts`):** System/Tab Audio (`getDisplayMedia`), Microphone (`getUserMedia`), and Demo Beat sources with 4 LED visualizer modes (`16-Band Bars`, `Mirror`, `Bass Pulse`, `32-Band`), 4 color themes, sensitivity/smoothing sliders, and live Bass/Mid/Treble meters
 
 ---
 

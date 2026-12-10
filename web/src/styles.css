@@ -879,3 +879,37 @@ input[type="color"] {
   background: var(--amber);
   box-shadow: 0 0 8px rgba(255, 176, 0, 0.65);
 }
+
+/* Phase 7: Audio-Reactive Visualizer */
+.viz-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--chassis);
+  border: 1px solid var(--border);
+}
+
+.viz-meter-row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.viz-meter-track {
+  height: 7px;
+  border-radius: 999px;
+  background: #080a0f;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.viz-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 60ms linear;
+}

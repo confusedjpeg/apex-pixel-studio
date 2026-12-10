@@ -13,12 +13,14 @@ import { SchedulerPanel } from "./features/scheduler/SchedulerPanel";
 import { LibraryPanel } from "./features/studio/LibraryPanel";
 import { PixelEditor, type LoadedEditorProject } from "./features/studio/PixelEditor";
 import { WidgetsPanel } from "./features/widgets/WidgetsPanel";
+import { VisualizerPanel } from "./features/visualizer/VisualizerPanel";
 import { api } from "./lib/api";
 import { useDisplayStream } from "./lib/useDisplayStream";
 
 type TabId =
   | "arcade"
   | "widgets"
+  | "visualizer"
   | "clock"
   | "text"
   | "timers"
@@ -32,6 +34,7 @@ type TabId =
 const TABS: { id: TabId; label: string }[] = [
   { id: "arcade", label: "Arcade" },
   { id: "widgets", label: "Widgets" },
+  { id: "visualizer", label: "Audio Viz" },
   { id: "editor", label: "Pixel Editor" },
   { id: "media", label: "Image & GIF" },
   { id: "library", label: "Library" },
@@ -66,7 +69,7 @@ function playChime() {
 
 export function App() {
   const { frame, status, wsConnected, sendFrame, setStatus } = useDisplayStream();
-  const [tab, setTab] = useState<TabId>("widgets");
+  const [tab, setTab] = useState<TabId>("visualizer");
   const [ledStyle, setLedStyle] = useState<"led" | "raw">("led");
   const [error, setError] = useState<string | null>(null);
   const [libraryVersion, setLibraryVersion] = useState(0);
@@ -219,6 +222,15 @@ export function App() {
               />
             )}
             {tab === "widgets" && <WidgetsPanel onStatus={setStatus} onError={setError} />}
+            {tab === "visualizer" && (
+              <VisualizerPanel
+                status={status}
+                wsConnected={wsConnected}
+                sendFrame={sendFrame}
+                onStatus={setStatus}
+                onError={setError}
+              />
+            )}
             {tab === "editor" && (
               <PixelEditor
                 loadedProject={loadedProject}
