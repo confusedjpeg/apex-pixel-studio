@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type DisplayStatus, type WidgetsState } from "../../lib/api";
 
 type WidgetTab = "now_playing" | "weather" | "pomodoro";
@@ -34,14 +34,14 @@ export function WidgetsPanel({ onStatus, onError }: Props) {
   const [shortMin, setShortMin] = useState(5);
   const [longMin, setLongMin] = useState(15);
   const [chime, setChime] = useState(true);
-  const [syncedOnce, setSyncedOnce] = useState(false);
+  const syncedOnceRef = useRef(false);
 
   const load = async () => {
     try {
       const w = await api.widgets.get();
       setState(w);
-      if (!syncedOnce) {
-        setSyncedOnce(true);
+      if (!syncedOnceRef.current) {
+        syncedOnceRef.current = true;
         setNpStyle(w.now_playing.style);
         setCity(w.weather.city || "Bengaluru");
         setUnit(w.weather.unit || "C");
@@ -140,10 +140,22 @@ export function WidgetsPanel({ onStatus, onError }: Props) {
 
           <div className="row" style={{ justifyContent: "space-between" }}>
             <div className="segmented">
-              <button className={npStyle === "album_art" ? "active" : ""} onClick={() => setNpStyle("album_art")}>
+              <button
+                className={npStyle === "album_art" ? "active" : ""}
+                onClick={() => {
+                  setNpStyle("album_art");
+                  if (active === "now_playing") void runAction(() => api.widgets.startNowPlaying("album_art"));
+                }}
+              >
                 Full Cover
               </button>
-              <button className={npStyle === "album_eq" ? "active" : ""} onClick={() => setNpStyle("album_eq")}>
+              <button
+                className={npStyle === "album_eq" ? "active" : ""}
+                onClick={() => {
+                  setNpStyle("album_eq");
+                  if (active === "now_playing") void runAction(() => api.widgets.startNowPlaying("album_eq"));
+                }}
+              >
                 Cover + EQ Bars
               </button>
             </div>
@@ -176,10 +188,24 @@ export function WidgetsPanel({ onStatus, onError }: Props) {
               placeholder="City name (e.g. Bengaluru, London)…"
             />
             <div className="segmented">
-              <button type="button" className={unit === "C" ? "active" : ""} onClick={() => setUnit("C")}>
+              <button
+                type="button"
+                className={unit === "C" ? "active" : ""}
+                onClick={() => {
+                  setUnit("C");
+                  if (active === "weather") void runAction(() => api.widgets.startWeather(city, "C"));
+                }}
+              >
                 °C
               </button>
-              <button type="button" className={unit === "F" ? "active" : ""} onClick={() => setUnit("F")}>
+              <button
+                type="button"
+                className={unit === "F" ? "active" : ""}
+                onClick={() => {
+                  setUnit("F");
+                  if (active === "weather") void runAction(() => api.widgets.startWeather(city, "F"));
+                }}
+              >
                 °F
               </button>
             </div>
