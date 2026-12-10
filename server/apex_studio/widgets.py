@@ -205,7 +205,8 @@ class WidgetManager:
         self._tick = 0
         await self.refresh_now_playing()
         self._service.submit_frame(
-            render_now_playing_frame(self._np_track, self._np_art_frame, style=self._np_style, tick=0)
+            render_now_playing_frame(self._np_track, self._np_art_frame, style=self._np_style, tick=0),
+            source="widget",
         )
         self._task = asyncio.create_task(self._run_now_playing(), name="widget-now-playing")
 
@@ -219,7 +220,8 @@ class WidgetManager:
                 last_poll = now
                 await self.refresh_now_playing()
             self._service.submit_frame(
-                render_now_playing_frame(self._np_track, self._np_art_frame, style=self._np_style, tick=self._tick)
+                render_now_playing_frame(self._np_track, self._np_art_frame, style=self._np_style, tick=self._tick),
+                source="widget",
             )
 
     # ---- Weather -------------------------------------------------------------------------------------------
@@ -230,7 +232,7 @@ class WidgetManager:
         await self.stop()
         self.active = "weather"
         self._tick = 0
-        self._service.submit_frame(render_weather_frame(data, unit=self._wx_unit, tick=0))
+        self._service.submit_frame(render_weather_frame(data, unit=self._wx_unit, tick=0), source="widget")
         self._task = asyncio.create_task(self._run_weather(), name="widget-weather")
         return data
 
@@ -257,7 +259,10 @@ class WidgetManager:
                 except Exception as e:  # noqa: BLE001
                     log.debug("periodic weather refresh failed: %s", e)
             if self._wx_data is not None:
-                self._service.submit_frame(render_weather_frame(self._wx_data, unit=self._wx_unit, tick=self._tick))
+                self._service.submit_frame(
+                    render_weather_frame(self._wx_data, unit=self._wx_unit, tick=self._tick),
+                    source="widget",
+                )
 
     # ---- Pomodoro ------------------------------------------------------------------------------------------
     def _phase_seconds(self, phase: PomodoroPhase) -> int:
@@ -317,7 +322,8 @@ class WidgetManager:
                 p.sessions_before_long,
                 p.running,
                 self._tick,
-            )
+            ),
+            source="widget",
         )
 
     async def pomodoro_action(self, action: Literal["start", "pause", "resume", "skip", "reset"]) -> PomodoroState:

@@ -125,5 +125,17 @@ def test_widgets_rest_api_and_lifecycle(tmp_path):
         assert clk.status_code == 200
         assert clk.json()["widget"]["active"] == "none"
 
+        # Starting a widget and then streaming external frames (e.g. Arcade / Stream Lab) stops the widget
+        assert client.post("/api/v1/widgets/now-playing/start", json={"style": "album_art"}).status_code == 200
+        assert service.widgets.active == "now_playing"
+        with client.websocket_connect("/ws/stream") as ws:
+            ws.send_bytes(bytes([10, 20, 30]) * 1024)
+            # Wait briefly for WS receiver to submit frame
+            import time
+            deadline = time.monotonic() + 1.0
+            while service.widgets.active != "none" and time.monotonic() < deadline:
+                time.sleep(0.02)
+        assert service.widgets.active == "none"
+
         # Stop endpoint is idempotent
         assert client.post("/api/v1/widgets/stop").json()["widgets"]["active"] == "none"

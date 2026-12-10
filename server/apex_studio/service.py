@@ -385,8 +385,10 @@ class DisplayService:
         self.simulator.show_animation(frames, durations_ms)
 
     # ---- streaming -----------------------------------------------------------------------------------------
-    def submit_frame(self, frame: Frame) -> None:
+    def submit_frame(self, frame: Frame, *, source: str = "external") -> None:
         """Queues a frame for the panel. Older frames that were not sent yet are dropped."""
+        if source != "widget" and self.widgets.active != "none":
+            self.widgets.cancel_sync()
         self.stream_stats.submitted += 1
         if self._pending_frame is not None:
             self.stream_stats.dropped += 1
