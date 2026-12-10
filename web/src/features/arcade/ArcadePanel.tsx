@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type DisplayStatus, type StreamEncoding } from "../../lib/api";
 import { HEIGHT, WIDTH, createBlankFrame } from "../../lib/frame";
+import { BreakoutGame } from "./breakout";
 import { MiniDoomGame } from "./doom";
 import type { ArcadeGame, GameHud, GameId } from "./pixelDraw";
+import { PongGame } from "./pong";
 import { SpaceShooterGame } from "./shooter";
+import { SnakeGame } from "./snake";
 import { TetrisGame } from "./tetris";
+import { GamepadTracker, type GamepadSnapshot } from "./useGamepad";
 
 interface Props {
   status: DisplayStatus | null;
@@ -13,6 +17,15 @@ interface Props {
   onStatus: (s: DisplayStatus) => void;
   onError: (msg: string | null) => void;
 }
+
+const GAME_LIST: { id: GameId; label: string }[] = [
+  { id: "tetris", label: "Tetris" },
+  { id: "snake", label: "Snake" },
+  { id: "pong", label: "Pong" },
+  { id: "breakout", label: "Breakout" },
+  { id: "shooter", label: "Star Blaster" },
+  { id: "doom", label: "Mini-Doom" },
+];
 
 const CAPTURED_KEYS = new Set([
   "ArrowUp",
@@ -28,7 +41,10 @@ const CAPTURED_KEYS = new Set([
   "Enter",
 ]);
 
-function makeGame(id: GameId): ArcadeGame {
+function makeGame(id: GameId, pongAi: boolean): ArcadeGame {
+  if (id === "snake") return new SnakeGame();
+  if (id === "pong") return new PongGame(pongAi);
+  if (id === "breakout") return new BreakoutGame();
   if (id === "shooter") return new SpaceShooterGame();
   if (id === "doom") return new MiniDoomGame();
   return new TetrisGame();
@@ -36,13 +52,22 @@ function makeGame(id: GameId): ArcadeGame {
 
 export function ArcadePanel({ status, wsConnected, sendFrame, onStatus, onError }: Props) {
   const [gameId, setGameId] = useState<GameId>("tetris");
+  const [pongAi, setPongAi] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [streamToPanel, setStreamToPanel] = useState(true);
   const [streamFps, setStreamFps] = useState(15);
+  const [padInfo, setPadInfo] = useState<GamepadSnapshot>({
+    connected: false,
+    id: "",
+    activeButtons: [],
+    pressedCodes: new Set(),
+    startPressed: false,
+  });
 
-  const gameRef = useRef<ArcadeGame>(makeGame("tetris"));
+  const gameRef = useRef<ArcadeGame>(makeGame("tetris", true));
   const frameRef = useRef<Uint8Array>(createBlankFrame());
   const heldRef = useRef<Set<string>>(new Set());
+  const padTrackerRef = useRef(new GamepadTracker());
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [hud, setHud] = useState<GameHud>(() => gameRef.current.hud());
 
@@ -61,16 +86,26 @@ export function ArcadePanel({ status, wsConnected, sendFrame, onStatus, onError 
     }
   };
 
-  // Switch game cleanly
   const selectGame = (nextId: GameId) => {
     setPlaying(false);
     heldRef.current.clear();
     setGameId(nextId);
-    const g = makeGame(nextId);
+    const g = makeGame(nextId, pongAi);
     gameRef.current = g;
     g.render(frameRef.current);
     drawCanvas(frameRef.current);
     setHud(g.hud());
+  };
+
+  const togglePongAi = (ai: boolean) => {
+    setPongAi(ai);
+    if (gameRef.current instanceof PongGame) {
+      gameRef.current.setAiEnabled(ai);
+      gameRef.current.reset();
+      gameRef.current.render(frameRef.current);
+      drawCanvas(frameRef.current);
+      setHud(gameRef.current.hud());
+    }
   };
 
   const restartGame = () => {
@@ -82,12 +117,31 @@ export function ArcadePanel({ status, wsConnected, sendFrame, onStatus, onError 
     if (streamToPanel && wsConnected) sendFrame(frameRef.current);
   };
 
-  // Initial render on mount
+  // Initial render on mount + passive gamepad status / Start-button polling while paused
   useEffect(() => {
     gameRef.current.render(frameRef.current);
     drawCanvas(frameRef.current);
     setHud(gameRef.current.hud());
   }, []);
+
+  useEffect(() => {
+    if (playing) return;
+    const id = window.setInterval(() => {
+      const snap = padTrackerRef.current.poll(
+        performance.now(),
+        () => {},
+        () => setPlaying(true),
+      );
+      setPadInfo((prev) =>
+        prev.connected === snap.connected &&
+        prev.id === snap.id &&
+        prev.activeButtons.join(",") === snap.activeButtons.join(",")
+          ? prev
+          : snap,
+      );
+    }, 120);
+    return () => window.clearInterval(id);
+  }, [playing]);
 
   // Keyboard listener active while playing
   useEffect(() => {
@@ -126,26 +180,46 @@ export function ArcadePanel({ status, wsConnected, sendFrame, onStatus, onError 
     };
   }, [playing]);
 
-  // 60 FPS local game loop + throttled WebSocket frame streaming
+  // 60 FPS local game loop + gamepad polling + throttled WebSocket frame streaming
   useEffect(() => {
     if (!playing) return;
     let rafId = 0;
     let lastTime = performance.now();
     let lastSend = 0;
     let lastHud = 0;
+    let lastPadUi = 0;
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
       const game = gameRef.current;
-      game.step(dt, heldRef.current);
+      const snap = padTrackerRef.current.poll(
+        now,
+        (code) => game.onKeyDown(code),
+        () => setPlaying(false),
+      );
+      const combinedHeld = new Set<string>(heldRef.current);
+      for (const code of snap.pressedCodes) combinedHeld.add(code);
+
+      game.step(dt, combinedHeld);
       game.render(frameRef.current);
       drawCanvas(frameRef.current);
 
       if (now - lastHud >= 80) {
         lastHud = now;
         setHud(game.hud());
+      }
+
+      if (now - lastPadUi >= 150) {
+        lastPadUi = now;
+        setPadInfo((prev) =>
+          prev.connected === snap.connected &&
+          prev.id === snap.id &&
+          prev.activeButtons.join(",") === snap.activeButtons.join(",")
+            ? prev
+            : snap,
+        );
       }
 
       if (streamToPanel && wsConnected && now - lastSend >= 1000 / streamFps) {
@@ -188,22 +262,35 @@ export function ArcadePanel({ status, wsConnected, sendFrame, onStatus, onError 
     }
   };
 
+  const spaceLabel =
+    gameId === "tetris" ? "Drop" : gameId === "breakout" ? "Launch" : gameId === "pong" ? "Serve" : "Fire";
+
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <div className="segmented">
-          <button className={gameId === "tetris" ? "active" : ""} onClick={() => selectGame("tetris")}>
-            Tetris
-          </button>
-          <button className={gameId === "shooter" ? "active" : ""} onClick={() => selectGame("shooter")}>
-            Star Blaster
-          </button>
-          <button className={gameId === "doom" ? "active" : ""} onClick={() => selectGame("doom")}>
-            Mini-Doom
-          </button>
+        <div className="segmented" style={{ flexWrap: "wrap" }}>
+          {GAME_LIST.map((item) => (
+            <button
+              key={item.id}
+              className={gameId === item.id ? "active" : ""}
+              onClick={() => selectGame(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
         <div className="row">
+          {gameId === "pong" && (
+            <div className="segmented">
+              <button className={pongAi ? "active" : ""} onClick={() => togglePongAi(true)}>
+                1P vs AI
+              </button>
+              <button className={!pongAi ? "active" : ""} onClick={() => togglePongAi(false)}>
+                2P Local
+              </button>
+            </div>
+          )}
           <button
             className={playing ? "btn btn-danger" : "btn btn-primary"}
             onClick={() => setPlaying((p) => !p)}
@@ -255,7 +342,7 @@ export function ArcadePanel({ status, wsConnected, sendFrame, onStatus, onError 
                   ["ArrowUp", "▲"],
                   ["ArrowDown", "▼"],
                   ["ArrowRight", "▶"],
-                  ["Space", gameId === "tetris" ? "Drop" : "Fire"],
+                  ["Space", spaceLabel],
                 ] as const
               ).map(([code, label]) => (
                 <button
@@ -271,6 +358,22 @@ export function ArcadePanel({ status, wsConnected, sendFrame, onStatus, onError 
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* ASUS / HTML5 Gamepad status & live diagnostic */}
+          <div className="kv-strip" style={{ marginTop: 0 }}>
+            <span>
+              {padInfo.connected
+                ? `Gamepad: ${padInfo.id.slice(0, 34)}${padInfo.id.length > 34 ? "…" : ""}`
+                : "Gamepad: None (connect BT/USB & press a button)"}
+            </span>
+            <span className={`pill ${padInfo.connected ? "pill-live" : ""}`}>
+              {padInfo.connected
+                ? padInfo.activeButtons.length
+                  ? `Btn ${padInfo.activeButtons.join(",")}`
+                  : "Ready"
+                : "Idle"}
+            </span>
           </div>
 
           <label className="row" style={{ cursor: "pointer" }}>

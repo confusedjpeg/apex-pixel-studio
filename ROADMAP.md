@@ -109,13 +109,13 @@ A phased build plan for **Apex Pixel Studio**. Each phase delivers a usable mile
 
 ---
 
-## Phase 8 — ASUS Gamepad Support + Classic Arcade Expansion
+## Phase 8 — ASUS Gamepad Support + Classic Arcade Expansion *(Complete)*
 **Goal:** Play all 32×32 games using a Bluetooth/USB gamepad (including ASUS controller mapping) and expand the game library.
 
-- [ ] **HTML5 Gamepad API Mapper:** Live button/axis diagnostic & custom profile mapping (ASUS BT/USB controller)
-- [ ] **Snake:** Classic 32×32 grid snake with growing tail, fruit spawns, and speed tiers
-- [ ] **Pong (1P vs AI & 2P):** Single-player vs adaptive AI opponent + local 2-player paddle mode
-- [ ] **Breakout:** Brick-breaker with multi-hit neon bricks, paddle angle physics, and power-ups
+- [x] **HTML5 Gamepad API Mapper (`useGamepad.ts`):** Live button/axis diagnostic strip & standard Bluetooth/USB mapping (D-Pad, Left Stick, A/RB/RT primary, B/X/Y secondary, Start toggle)
+- [x] **Snake (`snake.ts`):** Classic 32×32 grid snake with buffered turns, pulsing apples, and speed tiers
+- [x] **Pong (`pong.ts`):** Single-player vs adaptive AI opponent + local 2-player paddle mode (`W/S` vs `↑/↓`)
+- [x] **Breakout (`breakout.ts`):** Brick-breaker with armored 2-HP row, neon bricks, angled paddle bounce, and levels
 
 ---
 

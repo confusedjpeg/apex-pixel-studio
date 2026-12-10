@@ -1,6 +1,6 @@
 import { HEIGHT, WIDTH, setPixel, type RGB } from "../../lib/frame";
 
-export type GameId = "tetris" | "shooter" | "doom";
+export type GameId = "tetris" | "snake" | "pong" | "breakout" | "shooter" | "doom";
 
 export interface GameHud {
   score: number;
