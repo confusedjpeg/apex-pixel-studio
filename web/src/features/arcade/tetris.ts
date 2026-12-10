@@ -39,9 +39,12 @@ export class TetrisGame implements ArcadeGame {
   gameOver = false;
   private dropAccum = 0;
   private rngState = 1337;
+  private fixedSeed: number | undefined;
+  private bag: number[] = [];
 
   constructor(seed?: number) {
-    if (seed !== undefined) this.rngState = seed;
+    this.fixedSeed = seed;
+    this.rngState = (seed ?? Date.now()) >>> 0;
     this.reset();
   }
 
@@ -51,7 +54,14 @@ export class TetrisGame implements ArcadeGame {
   }
 
   private pickPiece(): number {
-    return Math.floor(this.nextRand() * PIECES.length);
+    if (this.bag.length === 0) {
+      this.bag = [0, 1, 2, 3, 4, 5, 6];
+      for (let i = this.bag.length - 1; i > 0; i--) {
+        const j = Math.floor(this.nextRand() * (i + 1));
+        [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
+      }
+    }
+    return this.bag.pop()!;
   }
 
   reset(): void {
@@ -61,6 +71,10 @@ export class TetrisGame implements ArcadeGame {
     this.level = 1;
     this.gameOver = false;
     this.dropAccum = 0;
+    this.bag = [];
+    if (this.fixedSeed !== undefined) {
+      this.rngState = this.fixedSeed >>> 0;
+    }
     this.nextIdx = this.pickPiece();
     this.spawn();
   }

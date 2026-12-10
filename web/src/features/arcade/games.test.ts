@@ -33,6 +33,20 @@ describe("TetrisGame", () => {
     expect(g.lines).toBe(1);
     expect(g.score).toBeGreaterThanOrEqual(100);
   });
+
+  it("deals every piece including the I-piece fairly via 7-bag randomizer", () => {
+    const g = new TetrisGame(99);
+    const counts = new Array(7).fill(0);
+    for (let i = 0; i < 14; i++) {
+      counts[g.activeIdx]++;
+      g.hardDrop();
+      // Keep top rows clear so gameOver never interrupts 14 spawns
+      for (let y = 0; y < 8; y++) {
+        g.board[y].fill(null);
+      }
+    }
+    expect(counts).toEqual([2, 2, 2, 2, 2, 2, 2]);
+  });
 });
 
 describe("SpaceShooterGame", () => {
