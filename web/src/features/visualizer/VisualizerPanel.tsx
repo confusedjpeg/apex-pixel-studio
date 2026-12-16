@@ -10,7 +10,7 @@ import {
   type VizTheme,
 } from "./visualizerEngine";
 
-type AudioSource = "demo" | "mic" | "system";
+type AudioSource = "demo" | "mic" | "system" | "hardware";
 
 interface Props {
   status: DisplayStatus | null;
@@ -26,9 +26,11 @@ export function VisualizerPanel({ status, wsConnected, sendFrame, onStatus, onEr
   const [theme, setTheme] = useState<VizTheme>("amber");
   const [gain, setGain] = useState(1.3);
   const [smoothing, setSmoothing] = useState(0.65);
-  const [streamFps, setStreamFps] = useState(12);
+  const [streamFps, setStreamFps] = useState(15);
   const [running, setRunning] = useState(false);
   const [levels, setLevels] = useState<AudioLevels>({ bass: 0, mid: 0, treble: 0 });
+  const [hwScene, setHwScene] = useState(1);
+  const [hwSensitivity, setHwSensitivity] = useState(60);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameRef = useRef<Uint8Array>(createBlankFrame());
@@ -65,10 +67,25 @@ export function VisualizerPanel({ status, wsConnected, sendFrame, onStatus, onEr
     }
   }, [smoothing]);
 
+  const activateHardwareMic = async (scene = hwScene, sensitivity = hwSensitivity) => {
+    onError(null);
+    stopAudio();
+    try {
+      onStatus(await api.micSync(scene, sensitivity));
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not enable panel microphone mode");
+    }
+  };
+
   const startVisualizer = async () => {
     onError(null);
     stopAudio();
     rendererRef.current.reset();
+
+    if (source === "hardware") {
+      await activateHardwareMic();
+      return;
+    }
 
     if (source === "demo") {
       setRunning(true);
@@ -130,7 +147,7 @@ export function VisualizerPanel({ status, wsConnected, sendFrame, onStatus, onEr
 
   // Draw initial idle frame
   useEffect(() => {
-    if (!running) {
+    if (!running && source !== "hardware") {
       rendererRef.current.render(frameRef.current, new Array(32).fill(0), {
         style,
         theme,
@@ -140,7 +157,7 @@ export function VisualizerPanel({ status, wsConnected, sendFrame, onStatus, onEr
       drawCanvas(frameRef.current);
       setLevels({ bass: 0, mid: 0, treble: 0 });
     }
-  }, [running, style, theme]);
+  }, [running, source, style, theme]);
 
   // 60 FPS FFT render + throttled WS streaming
   useEffect(() => {
@@ -200,11 +217,16 @@ export function VisualizerPanel({ status, wsConnected, sendFrame, onStatus, onEr
 
   const stats = status?.stream;
   const encoding = status?.frame_encoding ?? "delta";
+  const deltaFrames = stats?.delta_frames ?? 0;
+  const fullFrames = stats?.full_frames ?? 0;
+  const totalUploaded = deltaFrames + fullFrames;
+  const deltaPct = totalUploaded > 0 ? Math.round((deltaFrames / totalUploaded) * 100) : null;
+  const hwActive = status?.mode === "mic_sync";
 
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <div className="segmented">
+        <div className="segmented" style={{ flexWrap: "wrap" }}>
           <button
             className={source === "demo" ? "active" : ""}
             onClick={() => {
@@ -232,142 +254,205 @@ export function VisualizerPanel({ status, wsConnected, sendFrame, onStatus, onEr
           >
             System / Tab Audio
           </button>
+          <button
+            className={source === "hardware" ? "active" : ""}
+            onClick={() => {
+              if (running) stopAudio();
+              setSource("hardware");
+            }}
+          >
+            Panel Mic (0ms)
+          </button>
         </div>
 
-        <button
-          className={running ? "btn btn-danger" : "btn btn-primary"}
-          onClick={() => (running ? stopAudio() : void startVisualizer())}
-        >
-          {running ? "Stop Visualizer" : "Start Visualizer"}
-        </button>
+        {source === "hardware" ? (
+          <button className="btn btn-primary" onClick={() => void activateHardwareMic()}>
+            {hwActive ? "Update Panel Mic" : "Activate Panel Mic"}
+          </button>
+        ) : (
+          <button
+            className={running ? "btn btn-danger" : "btn btn-primary"}
+            onClick={() => (running ? stopAudio() : void startVisualizer())}
+          >
+            {running ? "Stop Visualizer" : "Start Visualizer"}
+          </button>
+        )}
       </div>
 
       <p className="card-sub" style={{ margin: 0 }}>
-        {source === "system"
-          ? "Pick a Chrome tab or screen and check 'Share audio' to visualize Spotify/YouTube directly on the 32×32 LEDs."
-          : source === "mic"
-            ? "Uses your laptop microphone to react live to room music or speakers."
-            : "Built-in 124 BPM rhythmic beat for instant hardware & preview testing."}
+        {source === "hardware"
+          ? "Runs directly on the Apex display's built-in hardware microphone with zero Bluetooth latency. Pick any other mode (like Clock) to exit."
+          : source === "system"
+            ? "Pick a Chrome tab or screen and check 'Share audio' to visualize Spotify/YouTube via high-FPS BLE delta sync."
+            : source === "mic"
+              ? "Uses your laptop microphone to react live to room music or speakers."
+              : "Built-in 124 BPM rhythmic beat for instant hardware & preview testing."}
       </p>
 
-      <div className="arcade-stage">
-        <canvas ref={canvasRef} width={256} height={256} className="arcade-canvas" />
-
-        <div className="stack" style={{ flex: 1, minWidth: 200 }}>
-          <div className="field">
-            <label>Visualizer Mode</label>
-            <div className="segmented" style={{ flexWrap: "wrap" }}>
-              {(
-                [
-                  ["bars", "16-Band Bars"],
-                  ["mirror", "Mirror"],
-                  ["pulse", "Bass Pulse"],
-                  ["matrix", "32-Band"],
-                ] as const
-              ).map(([id, label]) => (
-                <button key={id} className={style === id ? "active" : ""} onClick={() => setStyle(id)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="field">
-            <label>Color Theme</label>
-            <div className="segmented" style={{ flexWrap: "wrap" }}>
-              {(
-                [
-                  ["amber", "Amber"],
-                  ["cyber", "Cyber"],
-                  ["emerald", "Emerald"],
-                  ["fire", "Fire"],
-                ] as const
-              ).map(([id, label]) => (
-                <button key={id} className={theme === id ? "active" : ""} onClick={() => setTheme(id)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid-2">
-            <div className="field">
-              <label>
-                <span>Sensitivity</span>
-                <strong>{gain.toFixed(1)}×</strong>
-              </label>
-              <input
-                type="range"
-                min={0.5}
-                max={3.0}
-                step={0.1}
-                value={gain}
-                onChange={(e) => setGain(Number(e.target.value))}
-              />
-            </div>
-
-            <div className="field">
-              <label>
-                <span>Smoothing</span>
-                <strong>{Math.round(smoothing * 100)}%</strong>
-              </label>
-              <input
-                type="range"
-                min={0.1}
-                max={0.9}
-                step={0.05}
-                value={smoothing}
-                onChange={(e) => setSmoothing(Number(e.target.value))}
-              />
-            </div>
-          </div>
-
-          <div className="viz-meters">
-            {(
-              [
-                ["Bass", levels.bass, "var(--amber)"],
-                ["Mid", levels.mid, "var(--green)"],
-                ["Treble", levels.treble, "var(--blue)"],
-              ] as const
-            ).map(([label, val, col]) => (
-              <div key={label} className="viz-meter-row">
-                <span>{label}</span>
-                <div className="viz-meter-track">
-                  <div className="viz-meter-fill" style={{ width: `${Math.round(val * 100)}%`, background: col }} />
-                </div>
-              </div>
-            ))}
-          </div>
-
+      {source === "hardware" ? (
+        <div className="timeline-box stack">
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="card-sub">
-              BLE Mode {stats ? `· ${stats.fps.toFixed(1)} FPS` : ""}
-            </span>
+            <span className="card-title">Built-in Panel Microphone</span>
+            <span className="card-sub">{hwActive ? "Active on panel" : "Idle"}</span>
+          </div>
+
+          <div className="field">
+            <label>Hardware Scene (1–5)</label>
             <div className="segmented">
-              {(["delta", "diy", "png"] as const).map((m) => (
-                <button key={m} className={encoding === m ? "active" : ""} onClick={() => void setBleMode(m)}>
-                  {m.toUpperCase()}
+              {[1, 2, 3, 4, 5].map((sc) => (
+                <button
+                  key={sc}
+                  className={hwScene === sc ? "active" : ""}
+                  onClick={() => {
+                    setHwScene(sc);
+                    if (hwActive) void activateHardwareMic(sc, hwSensitivity);
+                  }}
+                >
+                  Scene {sc}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="field">
-            <label htmlFor="viz-fps">
-              <span>Panel Stream Cap</span>
-              <strong>{streamFps} FPS</strong>
+            <label htmlFor="hw-mic-sens">
+              <span>Panel Mic Sensitivity</span>
+              <strong>{hwSensitivity}%</strong>
             </label>
             <input
-              id="viz-fps"
+              id="hw-mic-sens"
               type="range"
-              min={4}
-              max={20}
-              value={streamFps}
-              onChange={(e) => setStreamFps(Number(e.target.value))}
+              min={0}
+              max={100}
+              value={hwSensitivity}
+              onChange={(e) => setHwSensitivity(Number(e.target.value))}
+              onPointerUp={() => {
+                if (hwActive) void activateHardwareMic(hwScene, hwSensitivity);
+              }}
             />
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="arcade-stage">
+          <canvas ref={canvasRef} width={256} height={256} className="arcade-canvas" />
+
+          <div className="stack" style={{ flex: 1, minWidth: 200 }}>
+            <div className="field">
+              <label>Visualizer Mode</label>
+              <div className="segmented" style={{ flexWrap: "wrap" }}>
+                {(
+                  [
+                    ["bars", "16-Band Bars"],
+                    ["mirror", "Mirror"],
+                    ["pulse", "Bass Pulse"],
+                    ["matrix", "32-Band"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button key={id} className={style === id ? "active" : ""} onClick={() => setStyle(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <label>Color Theme</label>
+              <div className="segmented" style={{ flexWrap: "wrap" }}>
+                {(
+                  [
+                    ["amber", "Amber"],
+                    ["cyber", "Cyber"],
+                    ["emerald", "Emerald"],
+                    ["fire", "Fire"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button key={id} className={theme === id ? "active" : ""} onClick={() => setTheme(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="field">
+                <label>
+                  <span>Sensitivity</span>
+                  <strong>{gain.toFixed(1)}×</strong>
+                </label>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={3.0}
+                  step={0.1}
+                  value={gain}
+                  onChange={(e) => setGain(Number(e.target.value))}
+                />
+              </div>
+
+              <div className="field">
+                <label>
+                  <span>Smoothing</span>
+                  <strong>{Math.round(smoothing * 100)}%</strong>
+                </label>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={0.9}
+                  step={0.05}
+                  value={smoothing}
+                  onChange={(e) => setSmoothing(Number(e.target.value))}
+                />
+              </div>
+            </div>
+
+            <div className="viz-meters">
+              {(
+                [
+                  ["Bass", levels.bass, "var(--amber)"],
+                  ["Mid", levels.mid, "var(--green)"],
+                  ["Treble", levels.treble, "var(--blue)"],
+                ] as const
+              ).map(([label, val, col]) => (
+                <div key={label} className="viz-meter-row">
+                  <span>{label}</span>
+                  <div className="viz-meter-track">
+                    <div className="viz-meter-fill" style={{ width: `${Math.round(val * 100)}%`, background: col }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span className="card-sub">
+                BLE Mode{stats ? ` · ${stats.fps.toFixed(1)} FPS` : ""}
+                {deltaPct !== null ? ` · DELTA ${deltaPct}%` : ""}
+              </span>
+              <div className="segmented">
+                {(["delta", "diy", "png"] as const).map((m) => (
+                  <button key={m} className={encoding === m ? "active" : ""} onClick={() => void setBleMode(m)}>
+                    {m.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="viz-fps">
+                <span>Panel Stream Cap</span>
+                <strong>{streamFps} FPS</strong>
+              </label>
+              <input
+                id="viz-fps"
+                type="range"
+                min={6}
+                max={24}
+                value={streamFps}
+                onChange={(e) => setStreamFps(Number(e.target.value))}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

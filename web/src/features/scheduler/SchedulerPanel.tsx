@@ -39,7 +39,9 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
     return ((d.getHours() * 60 + d.getMinutes()) / 1440) * 100;
   });
 
-  // New routine form state
+  // Routine form state (shared for create & edit)
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [editingRuleEnabled, setEditingRuleEnabled] = useState(true);
   const [rName, setRName] = useState("Morning Clock");
   const [rTime, setRTime] = useState("08:00");
   const [rDays, setRDays] = useState<number[]>(ALL_DAYS);
@@ -50,7 +52,9 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
   const [rBrightness, setRBrightness] = useState(75);
   const [rAssetId, setRAssetId] = useState("");
 
-  // New alarm form state
+  // Alarm form state (shared for create & edit)
+  const [editingAlarmId, setEditingAlarmId] = useState<string | null>(null);
+  const [editingAlarmEnabled, setEditingAlarmEnabled] = useState(true);
   const [aName, setAName] = useState("Wake Up");
   const [aTime, setATime] = useState("07:30");
   const [aDays, setADays] = useState<number[]>([]);
@@ -84,7 +88,65 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
     setList(list.includes(day) ? list.filter((d) => d !== day) : [...list, day].sort());
   };
 
-  const addRule = async (e: React.FormEvent) => {
+  const cancelEditRule = () => {
+    setEditingRuleId(null);
+    setEditingRuleEnabled(true);
+    setRName("Morning Clock");
+    setRTime("08:00");
+    setRDays(ALL_DAYS);
+    setRAction("clock");
+    setRColor("#ffb000");
+    setRText("FOCUS TIME");
+    setRPowerOn(false);
+    setRBrightness(75);
+  };
+
+  const startEditRule = (r: ScheduleRule) => {
+    setSubTab("routines");
+    setEditingRuleId(r.id);
+    setEditingRuleEnabled(r.enabled);
+    setRName(r.name);
+    setRTime(r.time_hhmm);
+    setRDays([...r.days]);
+    setRAction(r.action_type);
+    const p = r.payload ?? {};
+    if (typeof p.color === "string") setRColor(p.color);
+    if (typeof p.text === "string") setRText(p.text);
+    if (typeof p.on === "boolean") setRPowerOn(p.on);
+    if (typeof p.asset_id === "string") setRAssetId(p.asset_id);
+    if (r.action_type === "brightness" && typeof p.value === "number") {
+      setRBrightness(p.value);
+    } else if (r.brightness !== null) {
+      setRBrightness(r.brightness);
+    }
+  };
+
+  const cancelEditAlarm = () => {
+    setEditingAlarmId(null);
+    setEditingAlarmEnabled(true);
+    setAName("Wake Up");
+    setATime("07:30");
+    setADays([]);
+    setAVisual("sunrise");
+    setAColor("#ffb000");
+    setADuration(60);
+    setAChime(true);
+  };
+
+  const startEditAlarm = (a: AlarmItem) => {
+    setSubTab("alarms");
+    setEditingAlarmId(a.id);
+    setEditingAlarmEnabled(a.enabled);
+    setAName(a.name);
+    setATime(a.time_hhmm);
+    setADays([...a.days]);
+    setAVisual(a.visual);
+    setAColor(a.color);
+    setADuration(a.duration_sec);
+    setAChime(a.chime);
+  };
+
+  const saveRule = async (e: React.FormEvent) => {
     e.preventDefault();
     onError(null);
     let payload: Record<string, unknown> = {};
@@ -95,36 +157,56 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
     else if (rAction === "brightness") payload = { value: rBrightness };
     else if (rAction === "asset") payload = { asset_id: rAssetId };
 
+    const currentEnabled = editingRuleId
+      ? (rules.find((r) => r.id === editingRuleId)?.enabled ?? editingRuleEnabled)
+      : true;
+    const body = {
+      name: rName.trim() || "Routine",
+      enabled: currentEnabled,
+      time_hhmm: rTime,
+      days: rDays,
+      action_type: rAction,
+      payload,
+      brightness: rAction === "power" || rAction === "brightness" ? null : rBrightness,
+    };
+
     try {
-      await api.scheduler.createRule({
-        name: rName.trim() || "Routine",
-        enabled: true,
-        time_hhmm: rTime,
-        days: rDays,
-        action_type: rAction,
-        payload,
-        brightness: rAction === "power" || rAction === "brightness" ? null : rBrightness,
-      });
+      if (editingRuleId) {
+        await api.scheduler.updateRule(editingRuleId, body);
+        cancelEditRule();
+      } else {
+        await api.scheduler.createRule(body);
+      }
       await reload();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not save routine");
     }
   };
 
-  const addAlarm = async (e: React.FormEvent) => {
+  const saveAlarm = async (e: React.FormEvent) => {
     e.preventDefault();
     onError(null);
+    const currentEnabled = editingAlarmId
+      ? (alarms.find((a) => a.id === editingAlarmId)?.enabled ?? editingAlarmEnabled)
+      : true;
+    const body = {
+      name: aName.trim() || "Alarm",
+      enabled: currentEnabled,
+      time_hhmm: aTime,
+      days: aDays,
+      visual: aVisual,
+      color: aColor,
+      duration_sec: aDuration,
+      chime: aChime,
+    };
+
     try {
-      await api.scheduler.createAlarm({
-        name: aName.trim() || "Alarm",
-        enabled: true,
-        time_hhmm: aTime,
-        days: aDays,
-        visual: aVisual,
-        color: aColor,
-        duration_sec: aDuration,
-        chime: aChime,
-      });
+      if (editingAlarmId) {
+        await api.scheduler.updateAlarm(editingAlarmId, body);
+        cancelEditAlarm();
+      } else {
+        await api.scheduler.createAlarm(body);
+      }
       await reload();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not save alarm");
@@ -206,7 +288,17 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
 
       {subTab === "routines" ? (
         <div className="stack">
-          <form className="timeline-box stack" onSubmit={(e) => void addRule(e)}>
+          <form className="timeline-box stack" onSubmit={(e) => void saveRule(e)}>
+            {editingRuleId && (
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="card-sub" style={{ color: "var(--amber)" }}>
+                  Editing routine
+                </span>
+                <button type="button" className="btn btn-ghost" style={{ padding: "3px 8px", fontSize: 11 }} onClick={cancelEditRule}>
+                  Cancel
+                </button>
+              </div>
+            )}
             <div className="grid-2">
               <div className="field">
                 <label>Routine Name</label>
@@ -295,8 +387,13 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
 
             <div className="row">
               <button className="btn btn-primary" type="submit" disabled={rAction === "asset" && !rAssetId}>
-                Add Routine
+                {editingRuleId ? "Save Changes" : "Add Routine"}
               </button>
+              {editingRuleId && (
+                <button className="btn btn-ghost" type="button" onClick={cancelEditRule}>
+                  Cancel
+                </button>
+              )}
             </div>
           </form>
 
@@ -331,6 +428,13 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
                       {r.enabled ? "On" : "Off"}
                     </button>
                     <button
+                      className={editingRuleId === r.id ? "btn btn-accent" : "btn btn-ghost"}
+                      style={{ padding: "5px 9px" }}
+                      onClick={() => (editingRuleId === r.id ? cancelEditRule() : startEditRule(r))}
+                    >
+                      Edit
+                    </button>
+                    <button
                       className="btn btn-ghost"
                       style={{ padding: "5px 9px" }}
                       onClick={async () => {
@@ -348,6 +452,7 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
                       style={{ padding: "5px 9px" }}
                       onClick={async () => {
                         await api.scheduler.deleteRule(r.id);
+                        if (editingRuleId === r.id) cancelEditRule();
                         await reload();
                       }}
                     >
@@ -361,7 +466,17 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
         </div>
       ) : (
         <div className="stack">
-          <form className="timeline-box stack" onSubmit={(e) => void addAlarm(e)}>
+          <form className="timeline-box stack" onSubmit={(e) => void saveAlarm(e)}>
+            {editingAlarmId && (
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <span className="card-sub" style={{ color: "var(--amber)" }}>
+                  Editing alarm
+                </span>
+                <button type="button" className="btn btn-ghost" style={{ padding: "3px 8px", fontSize: 11 }} onClick={cancelEditAlarm}>
+                  Cancel
+                </button>
+              </div>
+            )}
             <div className="grid-2">
               <div className="field">
                 <label>Alarm Label</label>
@@ -424,8 +539,13 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
 
             <div className="row">
               <button className="btn btn-primary" type="submit">
-                Add Alarm
+                {editingAlarmId ? "Save Changes" : "Add Alarm"}
               </button>
+              {editingAlarmId && (
+                <button className="btn btn-ghost" type="button" onClick={cancelEditAlarm}>
+                  Cancel
+                </button>
+              )}
             </div>
           </form>
 
@@ -461,6 +581,13 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
                       {a.enabled ? "On" : "Off"}
                     </button>
                     <button
+                      className={editingAlarmId === a.id ? "btn btn-accent" : "btn btn-ghost"}
+                      style={{ padding: "5px 9px" }}
+                      onClick={() => (editingAlarmId === a.id ? cancelEditAlarm() : startEditAlarm(a))}
+                    >
+                      Edit
+                    </button>
+                    <button
                       className="btn btn-ghost"
                       style={{ padding: "5px 9px" }}
                       onClick={async () => {
@@ -478,6 +605,7 @@ export function SchedulerPanel({ onStatus, onError }: Props) {
                       style={{ padding: "5px 9px" }}
                       onClick={async () => {
                         await api.scheduler.deleteAlarm(a.id);
+                        if (editingAlarmId === a.id) cancelEditAlarm();
                         await reload();
                       }}
                     >

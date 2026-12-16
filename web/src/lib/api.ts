@@ -200,6 +200,12 @@ export const api = {
     postJson<DisplayStatus>("/api/v1/modes/stopwatch", { action }),
   scoreboard: (left: number, right: number) =>
     postJson<DisplayStatus>("/api/v1/modes/scoreboard", { left, right }),
+  micSync: (scene: number, sensitivity: number) =>
+    postJson<DisplayStatus>("/api/v1/modes/mic-sync", { scene, sensitivity }),
+  micSync: (scene: number, sensitivity: number) =>
+    postJson<DisplayStatus>("/api/v1/modes/mic-sync", { scene, sensitivity }),
+  micSync: (scene: number, sensitivity: number) =>
+    postJson<DisplayStatus>("/api/v1/modes/mic-sync", { scene, sensitivity }),
   color: (color: string) => postJson<DisplayStatus>("/api/v1/modes/color", { color }),
   text: (payload: {
     text: string;
@@ -256,6 +262,24 @@ export const api = {
       request<{ rules: ScheduleRule[]; alarms: AlarmItem[]; active_alarm: ActiveAlarm | null }>("/api/v1/scheduler"),
     createRule: (payload: Omit<ScheduleRule, "id">) =>
       postJson<{ rule: ScheduleRule }>("/api/v1/scheduler/rules", payload),
+    updateRule: (id: string, payload: Omit<ScheduleRule, "id">) =>
+      request<{ rule: ScheduleRule }>(`/api/v1/scheduler/rules/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    updateRule: (id: string, payload: Omit<ScheduleRule, "id">) =>
+      request<{ rule: ScheduleRule }>(`/api/v1/scheduler/rules/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    updateRule: (id: string, payload: Omit<ScheduleRule, "id">) =>
+      request<{ rule: ScheduleRule }>(`/api/v1/scheduler/rules/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
     toggleRule: (id: string, enabled: boolean) =>
       request<{ rule: ScheduleRule }>(`/api/v1/scheduler/rules/${id}`, {
         method: "PATCH",
@@ -268,6 +292,24 @@ export const api = {
       postJson<{ rules: ScheduleRule[] }>(`/api/v1/scheduler/templates/${name}`),
     createAlarm: (payload: Omit<AlarmItem, "id">) =>
       postJson<{ alarm: AlarmItem }>("/api/v1/scheduler/alarms", payload),
+    updateAlarm: (id: string, payload: Omit<AlarmItem, "id">) =>
+      request<{ alarm: AlarmItem }>(`/api/v1/scheduler/alarms/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    updateAlarm: (id: string, payload: Omit<AlarmItem, "id">) =>
+      request<{ alarm: AlarmItem }>(`/api/v1/scheduler/alarms/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    updateAlarm: (id: string, payload: Omit<AlarmItem, "id">) =>
+      request<{ alarm: AlarmItem }>(`/api/v1/scheduler/alarms/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
     toggleAlarm: (id: string, enabled: boolean) =>
       request<{ alarm: AlarmItem }>(`/api/v1/scheduler/alarms/${id}`, {
         method: "PATCH",

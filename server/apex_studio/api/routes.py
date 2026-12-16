@@ -115,6 +115,21 @@ async def scoreboard(request: Request, body: m.ScoreboardBody):
     return await run(request, svc(request).show_scoreboard(body.left, body.right))
 
 
+@router.post("/modes/mic-sync")
+async def mic_sync(request: Request, body: m.MicSyncBody):
+    return await run(request, svc(request).set_microphone_mode(body.scene, body.sensitivity))
+
+
+@router.post("/modes/mic-sync")
+async def mic_sync(request: Request, body: m.MicSyncBody):
+    return await run(request, svc(request).set_microphone_mode(body.scene, body.sensitivity))
+
+
+@router.post("/modes/mic-sync")
+async def mic_sync(request: Request, body: m.MicSyncBody):
+    return await run(request, svc(request).set_microphone_mode(body.scene, body.sensitivity))
+
+
 @router.post("/modes/color")
 async def color(request: Request, body: m.ColorBody):
     return await run(request, svc(request).show_color(m.hex_to_rgb(body.color)))
@@ -331,6 +346,48 @@ async def create_rule(request: Request, body: m.ScheduleRuleBody) -> dict[str, A
     return {"rule": rule.to_dict()}
 
 
+@router.put("/scheduler/rules/{rule_id}")
+async def update_rule(request: Request, rule_id: str, body: m.ScheduleRuleBody) -> dict[str, Any]:
+    store = svc(request).scheduler
+    if store.get_rule(rule_id) is None:
+        raise HTTPException(status_code=404, detail="rule not found")
+    try:
+        rule = store.upsert_rule(
+            rule_id=rule_id,
+            name=body.name,
+            time_hhmm=body.time_hhmm,
+            days=body.days,
+            action_type=body.action_type,
+            payload=body.payload,
+            enabled=body.enabled,
+            brightness=body.brightness,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"rule": rule.to_dict()}
+
+
+@router.put("/scheduler/rules/{rule_id}")
+async def update_rule(request: Request, rule_id: str, body: m.ScheduleRuleBody) -> dict[str, Any]:
+    store = svc(request).scheduler
+    if store.get_rule(rule_id) is None:
+        raise HTTPException(status_code=404, detail="rule not found")
+    try:
+        rule = store.upsert_rule(
+            rule_id=rule_id,
+            name=body.name,
+            time_hhmm=body.time_hhmm,
+            days=body.days,
+            action_type=body.action_type,
+            payload=body.payload,
+            enabled=body.enabled,
+            brightness=body.brightness,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"rule": rule.to_dict()}
+
+
 @router.patch("/scheduler/rules/{rule_id}")
 async def toggle_rule(request: Request, rule_id: str, body: m.ToggleEnabledBody) -> dict[str, Any]:
     rule = svc(request).scheduler.set_rule_enabled(rule_id, body.enabled)
@@ -368,6 +425,50 @@ async def apply_schedule_template(request: Request, template_name: str) -> dict[
 async def create_alarm(request: Request, body: m.AlarmBody) -> dict[str, Any]:
     try:
         alarm = svc(request).scheduler.upsert_alarm(
+            name=body.name,
+            time_hhmm=body.time_hhmm,
+            days=body.days,
+            visual=body.visual,
+            color=body.color,
+            duration_sec=body.duration_sec,
+            chime=body.chime,
+            enabled=body.enabled,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"alarm": alarm.to_dict()}
+
+
+@router.put("/scheduler/alarms/{alarm_id}")
+async def update_alarm(request: Request, alarm_id: str, body: m.AlarmBody) -> dict[str, Any]:
+    store = svc(request).scheduler
+    if store.get_alarm(alarm_id) is None:
+        raise HTTPException(status_code=404, detail="alarm not found")
+    try:
+        alarm = store.upsert_alarm(
+            alarm_id=alarm_id,
+            name=body.name,
+            time_hhmm=body.time_hhmm,
+            days=body.days,
+            visual=body.visual,
+            color=body.color,
+            duration_sec=body.duration_sec,
+            chime=body.chime,
+            enabled=body.enabled,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"alarm": alarm.to_dict()}
+
+
+@router.put("/scheduler/alarms/{alarm_id}")
+async def update_alarm(request: Request, alarm_id: str, body: m.AlarmBody) -> dict[str, Any]:
+    store = svc(request).scheduler
+    if store.get_alarm(alarm_id) is None:
+        raise HTTPException(status_code=404, detail="alarm not found")
+    try:
+        alarm = store.upsert_alarm(
+            alarm_id=alarm_id,
             name=body.name,
             time_hhmm=body.time_hhmm,
             days=body.days,

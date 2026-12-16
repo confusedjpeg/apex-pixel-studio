@@ -349,6 +349,19 @@ class DisplayService:
         await self._send(data)
         self.simulator.show_scoreboard(left, right)
 
+    async def set_microphone_mode(self, scene: int = 1, sensitivity: int = 60) -> None:
+        """Switches the display to its built-in hardware microphone music-sync mode."""
+        data = protocol.microphone_mode(scene, sensitivity)
+        self._leave_stream()
+        await self._send(data)
+        self.simulator.show_mic_sync(scene, sensitivity)
+
+    async def set_microphone_mode(self, scene: int = 1, sensitivity: int = 60) -> None:
+        data = protocol.microphone_mode(scene, sensitivity)
+        self._leave_stream()
+        await self._send(data)
+        self.simulator.show_mic_sync(scene, sensitivity)
+
     async def show_color(self, color: RGB) -> None:
         data = protocol.fullscreen_color(color)
         self._leave_stream()

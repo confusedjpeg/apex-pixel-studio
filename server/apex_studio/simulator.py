@@ -99,11 +99,17 @@ class DisplaySimulator:
     def show_scoreboard(self, left: int, right: int) -> None:
         self._set_mode("scoreboard", left=left, right=right)
 
+    def show_mic_sync(self, scene: int, sensitivity: int) -> None:
+        self._set_mode("mic_sync", scene=scene, sensitivity=sensitivity)
+
     def show_text(self, text: str, mode: int, speed: int, color_mode: int, color: RGB, background: RGB | None, font_size: int) -> None:
         self._set_mode(
             "text", text=text, text_mode=int(mode), speed=speed, color_mode=int(color_mode),
             color=color, background=background, font_size=font_size,
         )
+
+    def show_mic_sync(self, scene: int, sensitivity: int) -> None:
+        self._set_mode("mic_sync", scene=scene, sensitivity=sensitivity)
 
     def countdown(self, mode: int, minutes: int = 0, seconds: int = 0) -> None:
         now = self._monotonic()
@@ -203,6 +209,23 @@ class DisplaySimulator:
         pixelfont.draw_centered(draw, str(p["left"]), 4, (255, 60, 60), scale=2)
         draw.line([6, 15, 25, 15], fill=(60, 60, 60))
         pixelfont.draw_centered(draw, str(p["right"]), 18, (60, 140, 255), scale=2)
+
+    def _render_mic_sync(self, img: Image.Image, draw: ImageDraw.ImageDraw) -> None:
+        p = self.state.params
+        pixelfont.draw_centered(draw, f"MIC{p['scene']}", 3, (255, 176, 0))
+        heights = (6, 11, 16, 12, 18, 14, 9, 5)
+        for idx, h in enumerate(heights):
+            x = 4 + idx * 3
+            draw.rectangle([x, 28 - h, x + 1, 28], fill=(64, 217, 130))
+
+    def _render_mic_sync(self, img: Image.Image, draw: ImageDraw.ImageDraw) -> None:
+        p = self.state.params
+        pixelfont.draw_centered(draw, f"MIC{p.get('scene', 1)}", 4, (82, 168, 255))
+        t = self._monotonic()
+        for col in range(6):
+            h = 4 + int((abs((col * 1.3 + t * 5.0) % 4 - 2) / 2.0) * 10)
+            x0 = 4 + col * 4
+            draw.rectangle([x0, 27 - h, x0 + 2, 27], fill=(255, 176, 0) if h > 9 else (61, 214, 140))
 
     def _text_strip(self) -> Image.Image:
         p = self.state.params

@@ -29,6 +29,8 @@ POWER = Opcode(7, 1)
 COUNTDOWN = Opcode(8, 0x80)
 CHRONOGRAPH = Opcode(9, 0x80)
 SCOREBOARD = Opcode(10, 0x80)
+MICROPHONE_MODE = Opcode(11, 0x80)
+MICROPHONE_MODE = Opcode(11, 0x80)
 
 # Commands the device answers with `05 00 <opcode> <sub> <status>`.
 ACKNOWLEDGED_COMMANDS = frozenset(
@@ -158,3 +160,21 @@ def graffiti(color: RGB, points: Iterable[tuple[int, int]]) -> bytes:
 def diy_mode(mode: int) -> bytes:
     """0 = leave DIY mode, 1 = enter DIY mode (clears the screen)."""
     return build_command(DIY_MODE, _check_byte(mode, "mode"))
+
+
+def microphone_mode(scene: int = 1, sensitivity: int = 50) -> bytes:
+    """Switches the panel to its built-in hardware microphone visualizer (scene 1..5, sensitivity 0..100)."""
+    if not isinstance(scene, int) or not 1 <= scene <= 5:
+        raise ValueError("microphone scene must be between 1 and 5")
+    if not isinstance(sensitivity, int) or not 0 <= sensitivity <= 100:
+        raise ValueError("microphone sensitivity must be between 0 and 100")
+    return build_command(MICROPHONE_MODE, scene, sensitivity)
+
+
+def microphone_mode(scene: int = 1, sensitivity: int = 50) -> bytes:
+    """Switch the panel to its built-in hardware microphone visualizer (scene 1..5, sensitivity 0..100)."""
+    if not 1 <= scene <= 5:
+        raise ValueError("microphone scene must be between 1 and 5")
+    if not 0 <= sensitivity <= 100:
+        raise ValueError("microphone sensitivity must be between 0 and 100")
+    return build_command(MICROPHONE_MODE, scene, sensitivity)

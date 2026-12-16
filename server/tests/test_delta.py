@@ -107,3 +107,55 @@ def test_stream_mode_rest_endpoint(tmp_path):
         r2 = client.post("/api/v1/stream/mode", json={"mode": "diy"})
         assert r2.status_code == 200 and r2.json()["frame_encoding"] == "diy"
         assert client.post("/api/v1/stream/mode", json={"mode": "invalid"}).status_code == 422
+
+
+def test_quantized_visualizer_delta_and_mic_sync_api(tmp_path):
+    # Simulate two consecutive quantized visualizer frames (<= 5 distinct palette colors, < 80px diff)
+    palette = [(4, 5, 9), (255, 110, 10), (255, 185, 0), (255, 240, 130), (240, 245, 255)]
+    f0 = _frame_with_pixels({(x * 2, 31 - y): palette[1 if y < 8 else 2] for x in range(16) for y in range(12)})
+    f1 = _frame_with_pixels({(x * 2, 31 - y): palette[1 if y < 8 else (2 if y < 14 else 3)] for x in range(16) for y in range(14)})
+    plan = protocol.build_delta_plan(f0, f1)
+    assert plan.use_full_frame is False
+    assert 0 < len(plan.packets) <= 5
+
+    svc = DisplayService(Settings(data_dir=tmp_path))
+    with TestClient(create_app(svc)) as client:
+        r = client.post("/api/v1/modes/mic-sync", json={"scene": 3, "sensitivity": 70})
+        assert r.status_code == 200
+        assert r.json()["mode"] == "mic_sync"
+        assert client.post("/api/v1/modes/mic-sync", json={"scene": 6, "sensitivity": 50}).status_code == 422
+
+
+def test_quantized_visualizer_delta_plan_stays_in_delta_mode():
+    bg = (4, 5, 9)
+    low, mid, high = (255, 85, 0), (255, 176, 0), (255, 240, 120)
+    peak = (240, 245, 255)
+
+    def make_bars(heights: list[int]) -> Frame:
+        img = Image.new("RGB", (32, 32), bg)
+        for b, h in enumerate(heights):
+            x = b * 2
+            for dy in range(h):
+                y = 31 - dy
+                norm = dy / 32
+                col = low if norm < 0.45 else (mid if norm < 0.78 else high)
+                img.putpixel((x, y), col)
+            if h > 0:
+                img.putpixel((x, max(0, 31 - h)), peak)
+        return Frame.from_image(img)
+
+    f1 = make_bars([10, 12, 8, 14, 18, 9, 6, 11, 15, 7, 5, 12, 8, 6, 4, 3])
+    f2 = make_bars([12, 14, 7, 16, 20, 8, 7, 10, 17, 6, 5, 14, 9, 5, 4, 2])
+    plan = protocol.build_delta_plan(f1, f2)
+    assert plan.use_full_frame is False
+    assert 0 < plan.changed_pixels <= 180
+    assert len(plan.packets) <= 5
+
+
+def test_mic_sync_rest_endpoint(tmp_path):
+    svc = DisplayService(Settings(data_dir=tmp_path))
+    with TestClient(create_app(svc)) as client:
+        r = client.post("/api/v1/modes/mic-sync", json={"scene": 3, "sensitivity": 70})
+        assert r.status_code == 200
+        assert r.json()["mode"] == "mic_sync"
+        assert client.post("/api/v1/modes/mic-sync", json={"scene": 6, "sensitivity": 50}).status_code == 422

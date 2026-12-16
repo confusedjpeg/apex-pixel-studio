@@ -111,3 +111,103 @@ def test_scheduler_rest_api(tmp_path):
         assert client.post("/api/v1/scheduler/templates/sleep_dim").status_code == 200
         assert len(client.get("/api/v1/scheduler").json()["rules"]) >= 4
         assert client.delete(f"/api/v1/scheduler/rules/{rule_id}").status_code == 200
+
+
+def test_scheduler_put_updates_in_place_without_duplicating(tmp_path):
+    service = DisplayService(Settings(data_dir=tmp_path))
+    with TestClient(create_app(service)) as client:
+        # Create rule & update it via PUT
+        r = client.post(
+            "/api/v1/scheduler/rules",
+            json={"name": "Old Rule", "time_hhmm": "08:00", "days": [0, 1], "action_type": "clock", "payload": {"color": "#ffffff"}},
+        )
+        rule_id = r.json()["rule"]["id"]
+        upd_r = client.put(
+            f"/api/v1/scheduler/rules/{rule_id}",
+            json={"name": "Edited Rule", "time_hhmm": "09:45", "days": [0, 1, 2, 3, 4], "action_type": "color", "payload": {"color": "#00ffcc"}, "enabled": False, "brightness": 50},
+        )
+        assert upd_r.status_code == 200
+        rule = upd_r.json()["rule"]
+        assert rule["id"] == rule_id
+        assert rule["name"] == "Edited Rule"
+        assert rule["time_hhmm"] == "09:45"
+        assert rule["enabled"] is False
+        assert len(client.get("/api/v1/scheduler").json()["rules"]) == 1
+        assert client.put("/api/v1/scheduler/rules/does-not-exist", json={"name": "X", "time_hhmm": "09:00", "days": [], "action_type": "clock", "payload": {}}).status_code == 404
+
+        # Create alarm & update it via PUT
+        a = client.post(
+            "/api/v1/scheduler/alarms",
+            json={"name": "Morning", "time_hhmm": "07:00", "days": [], "visual": "sunrise", "color": "#ffb000", "duration_sec": 60, "chime": True},
+        )
+        alarm_id = a.json()["alarm"]["id"]
+        upd_a = client.put(
+            f"/api/v1/scheduler/alarms/{alarm_id}",
+            json={"name": "Gym Sprint", "time_hhmm": "06:30", "days": [0, 2, 4], "visual": "pulse", "color": "#ff3366", "duration_sec": 90, "chime": False, "enabled": True},
+        )
+        assert upd_a.status_code == 200
+        alarm = upd_a.json()["alarm"]
+        assert alarm["id"] == alarm_id
+        assert alarm["name"] == "Gym Sprint"
+        assert alarm["time_hhmm"] == "06:30"
+        assert alarm["visual"] == "pulse"
+        assert alarm["duration_sec"] == 90
+        assert alarm["chime"] is False
+        assert len(client.get("/api/v1/scheduler").json()["alarms"]) == 1
+        assert client.put("/api/v1/scheduler/alarms/does-not-exist", json={"name": "X", "time_hhmm": "07:00", "days": [], "visual": "flash", "color": "#ffffff", "duration_sec": 30, "chime": True}).status_code == 404
+
+
+def test_scheduler_update_endpoints(tmp_path):
+    service = DisplayService(Settings(data_dir=tmp_path))
+    with TestClient(create_app(service)) as client:
+        # Update rule in place
+        r = client.post(
+            "/api/v1/scheduler/rules",
+            json={"name": "Morning", "time_hhmm": "08:00", "days": [0, 1], "action_type": "clock", "payload": {"color": "#ffb000"}},
+        )
+        rule_id = r.json()["rule"]["id"]
+        upd_r = client.put(
+            f"/api/v1/scheduler/rules/{rule_id}",
+            json={
+                "name": "Deep Work",
+                "enabled": True,
+                "time_hhmm": "09:30",
+                "days": [0, 1, 2, 3, 4],
+                "action_type": "text",
+                "payload": {"text": "FOCUS", "color": "#52a8ff"},
+                "brightness": 85,
+            },
+        )
+        assert upd_r.status_code == 200
+        assert upd_r.json()["rule"]["id"] == rule_id
+        assert upd_r.json()["rule"]["name"] == "Deep Work"
+        assert upd_r.json()["rule"]["time_hhmm"] == "09:30"
+        assert len(client.get("/api/v1/scheduler").json()["rules"]) == 1
+        assert client.put("/api/v1/scheduler/rules/does-not-exist", json={"name": "X", "time_hhmm": "10:00", "action_type": "power", "payload": {"on": True}}).status_code == 404
+
+        # Update alarm in place
+        a = client.post(
+            "/api/v1/scheduler/alarms",
+            json={"name": "Wake", "time_hhmm": "07:00", "days": [], "visual": "sunrise", "color": "#ffb000", "duration_sec": 30},
+        )
+        alarm_id = a.json()["alarm"]["id"]
+        upd_a = client.put(
+            f"/api/v1/scheduler/alarms/{alarm_id}",
+            json={
+                "name": "Morning Sprint",
+                "enabled": True,
+                "time_hhmm": "06:45",
+                "days": [0, 2, 4],
+                "visual": "pulse",
+                "color": "#52a8ff",
+                "duration_sec": 45,
+                "chime": False,
+            },
+        )
+        assert upd_a.status_code == 200
+        assert upd_a.json()["alarm"]["id"] == alarm_id
+        assert upd_a.json()["alarm"]["name"] == "Morning Sprint"
+        assert upd_a.json()["alarm"]["time_hhmm"] == "06:45"
+        assert upd_a.json()["alarm"]["visual"] == "pulse"
+        assert len(client.get("/api/v1/scheduler").json()["alarms"]) == 1
+        assert client.put("/api/v1/scheduler/alarms/missing", json={"name": "X", "time_hhmm": "07:00"}).status_code == 404

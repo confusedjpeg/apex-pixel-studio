@@ -26,7 +26,7 @@ describe("visualizerEngine", () => {
     expect(a).not.toEqual(b);
   });
 
-  it("renders all 4 visualizer styles and themes into 3072-byte frames", () => {
+  it("renders all 4 visualizer styles and themes into 3072-byte frames within 5 unique colors", () => {
     const renderer = new VisualizerRenderer();
     const frame = createBlankFrame();
     const bands = generateDemoSpectrum(0.1, 32);
@@ -39,7 +39,40 @@ describe("visualizerEngine", () => {
         expect(frame.length).toBe(FRAME_BYTES);
         expect(frame.some((v) => v > 15)).toBe(true);
         expect(levels.bass).toBeGreaterThanOrEqual(0);
+
+        const colors = new Set<string>();
+        for (let i = 0; i < frame.length; i += 3) {
+          colors.add(`${frame[i]},${frame[i + 1]},${frame[i + 2]}`);
+        }
+        expect(colors.size).toBeLessThanOrEqual(5);
       }
+    }
+  });
+
+  it("keeps consecutive frames at 15 FPS within BLE delta budget (<=180 changed px)", () => {
+    const styles: VizStyle[] = ["bars", "mirror", "pulse", "matrix"];
+    const dt = 1 / 15;
+    for (const style of styles) {
+      const renderer = new VisualizerRenderer();
+      const prev = createBlankFrame();
+      const curr = createBlankFrame();
+      let fallbacks = 0;
+      const totalTransitions = 30;
+
+      renderer.render(prev, generateDemoSpectrum(0, 32), { style, theme: "amber", dt, time: 0 });
+      for (let step = 1; step <= totalTransitions; step++) {
+        const t = step * dt;
+        renderer.render(curr, generateDemoSpectrum(t, 32), { style, theme: "amber", dt, time: t });
+        let changed = 0;
+        for (let p = 0; p < FRAME_BYTES; p += 3) {
+          if (prev[p] !== curr[p] || prev[p + 1] !== curr[p + 1] || prev[p + 2] !== curr[p + 2]) {
+            changed++;
+          }
+        }
+        if (changed > 180) fallbacks++;
+        prev.set(curr);
+      }
+      expect(fallbacks / totalTransitions).toBeLessThanOrEqual(0.1);
     }
   });
 });

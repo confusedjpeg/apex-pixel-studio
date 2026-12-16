@@ -10,31 +10,43 @@ export interface AudioLevels {
   treble: number;
 }
 
-function lerp(a: number, b: number, t: number): number {
-  return Math.round(a + (b - a) * t);
-}
+const BG_COLOR: RGB = [4, 5, 9];
+const PEAK_COLOR: RGB = [240, 245, 255];
 
-function themeColor(theme: VizTheme, t: number): RGB {
-  const c = Math.max(0, Math.min(1, t));
-  if (theme === "cyber") {
-    return c < 0.5
-      ? [lerp(0, 140, c * 2), lerp(210, 90, c * 2), 255]
-      : [lerp(140, 255, (c - 0.5) * 2), lerp(90, 50, (c - 0.5) * 2), lerp(255, 165, (c - 0.5) * 2)];
-  }
-  if (theme === "emerald") {
-    return c < 0.6
-      ? [lerp(10, 54, c / 0.6), lerp(140, 235, c / 0.6), lerp(90, 140, c / 0.6)]
-      : [lerp(54, 240, (c - 0.6) / 0.4), 255, lerp(140, 210, (c - 0.6) / 0.4)];
-  }
-  if (theme === "fire") {
-    return c < 0.55
-      ? [255, lerp(25, 130, c / 0.55), 10]
-      : [255, lerp(130, 245, (c - 0.55) / 0.45), lerp(10, 130, (c - 0.55) / 0.45)];
-  }
-  // amber
-  return c < 0.6
-    ? [lerp(255, 255, c), lerp(100, 185, c / 0.6), lerp(10, 0, c / 0.6)]
-    : [255, lerp(185, 245, (c - 0.6) / 0.4), lerp(0, 140, (c - 0.6) / 0.4)];
+/**
+ * Discrete 3-zone LED palettes (low, mid, peak-hot).
+ * Keeping every frame within <= 5 total RGB colors ensures the backend BLE
+ * delta encoder always uses fast graffiti patches instead of falling back to
+ * slow 3 KB full-frame DIY uploads.
+ */
+const THEME_PALETTES: Record<VizTheme, readonly [RGB, RGB, RGB]> = {
+  amber: [
+    [255, 110, 10],
+    [255, 185, 0],
+    [255, 240, 130],
+  ],
+  cyber: [
+    [0, 205, 255],
+    [135, 90, 255],
+    [255, 55, 175],
+  ],
+  emerald: [
+    [16, 150, 95],
+    [54, 235, 140],
+    [215, 255, 200],
+  ],
+  fire: [
+    [255, 35, 10],
+    [255, 135, 10],
+    [255, 240, 115],
+  ],
+};
+
+function zoneColor(theme: VizTheme, norm: number): RGB {
+  const palette = THEME_PALETTES[theme];
+  if (norm < 0.45) return palette[0];
+  if (norm < 0.78) return palette[1];
+  return palette[2];
 }
 
 /** Logarithmically groups Web Audio Analyser frequency bytes into `numBands` normalized values (0..1). */
@@ -87,9 +99,11 @@ export function generateDemoSpectrum(tSec: number, numBands = 32): number[] {
 }
 
 export class VisualizerRenderer {
+  private smoothed = new Float32Array(WIDTH);
   private peaks = new Float32Array(WIDTH);
 
   reset(): void {
+    this.smoothed.fill(0);
     this.peaks.fill(0);
   }
 
@@ -98,97 +112,105 @@ export class VisualizerRenderer {
     bands32: number[],
     opts: { style: VizStyle; theme: VizTheme; dt: number; time: number },
   ): AudioLevels {
-    clearFrame(frame, [4, 5, 9]);
+    clearFrame(frame, BG_COLOR);
 
-    const safeBands = new Array<number>(WIDTH);
+    const attackBlend = 1 - Math.exp(-opts.dt * 18);
+    const envDecay = opts.dt * 2.2;
+    const peakDecay = opts.dt * 1.35;
+
     for (let i = 0; i < WIDTH; i++) {
-      safeBands[i] = Math.max(0, Math.min(1, bands32[i] ?? 0));
+      const raw = Math.max(0, Math.min(1, bands32[i] ?? 0));
+      if (raw >= this.smoothed[i]) {
+        this.smoothed[i] = this.smoothed[i] + (raw - this.smoothed[i]) * attackBlend;
+      } else {
+        this.smoothed[i] = Math.max(raw, this.smoothed[i] - envDecay);
+      }
+
+      const val = this.smoothed[i];
+      if (val >= this.peaks[i]) {
+        this.peaks[i] = val;
+      } else {
+        this.peaks[i] = Math.max(val, this.peaks[i] - peakDecay);
+      }
     }
 
     const avg = (from: number, to: number) => {
       let s = 0;
-      for (let i = from; i < to; i++) s += safeBands[i];
+      for (let i = from; i < to; i++) s += this.smoothed[i];
       return s / Math.max(1, to - from);
     };
     const bass = avg(0, 6);
     const mid = avg(6, 18);
     const treble = avg(18, 32);
 
-    const decay = opts.dt * 1.45;
-    for (let i = 0; i < WIDTH; i++) {
-      if (safeBands[i] >= this.peaks[i]) {
-        this.peaks[i] = safeBands[i];
-      } else {
-        this.peaks[i] = Math.max(safeBands[i], this.peaks[i] - decay);
-      }
-    }
-
     if (opts.style === "bars") {
-      // 16 bars, 1px lit + 1px gap (x = 0,2,4..30) with falling peak cap
+      // 16 bars (x = 0, 2, ..., 30) with discrete 3-zone color + falling peak cap
       for (let b = 0; b < 16; b++) {
-        const val = (safeBands[b * 2] + safeBands[b * 2 + 1]) * 0.5;
+        const val = (this.smoothed[b * 2] + this.smoothed[b * 2 + 1]) * 0.5;
         const peakVal = (this.peaks[b * 2] + this.peaks[b * 2 + 1]) * 0.5;
         const h = Math.round(val * (HEIGHT - 2));
         const x = b * 2;
         for (let dy = 0; dy < h; dy++) {
-          const y = HEIGHT - 1 - dy;
-          setPixel(frame, x, y, themeColor(opts.theme, dy / HEIGHT));
+          setPixel(frame, x, HEIGHT - 1 - dy, zoneColor(opts.theme, dy / HEIGHT));
         }
         const py = Math.max(0, HEIGHT - 1 - Math.round(peakVal * (HEIGHT - 2)));
         if (peakVal > 0.04) {
-          setPixel(frame, x, py, [240, 245, 255]);
+          setPixel(frame, x, py, PEAK_COLOR);
         }
       }
     } else if (opts.style === "mirror") {
-      // 32 symmetric bars radiating from horizontal centerline y = 15..16
-      for (let x = 0; x < WIDTH; x++) {
-        const halfH = Math.round(safeBands[x] * 15);
+      // 16 symmetric bars radiating from horizontal centerline y = 15..16
+      for (let b = 0; b < 16; b++) {
+        const val = (this.smoothed[b * 2] + this.smoothed[b * 2 + 1]) * 0.5;
+        const halfH = Math.round(val * 15);
+        const x = b * 2;
         for (let d = 0; d <= halfH; d++) {
-          const col = themeColor(opts.theme, d / 15);
+          const col = zoneColor(opts.theme, d / 15);
           setPixel(frame, x, 15 - d, col);
           setPixel(frame, x, 16 + d, col);
         }
       }
     } else if (opts.style === "pulse") {
-      // Concentric bass-reactive rings + treble edge sparkles
+      // Discrete concentric rings + core (<= 5 total colors for compact BLE delta diffs)
       const cx = 15.5;
       const cy = 15.5;
-      const maxR = 4 + bass * 13;
+      const palette = THEME_PALETTES[opts.theme];
+      const rOuter = Math.round((4.5 + bass * 9.5) * 2) / 2;
+      const rMid = Math.round((2.5 + mid * 5.5) * 2) / 2;
+      const rCore = 1.2 + treble * 2.0;
+
       for (let y = 0; y < HEIGHT; y++) {
         for (let x = 0; x < WIDTH; x++) {
           const dist = Math.hypot(x - cx, y - cy);
-          if (dist <= maxR) {
-            const norm = dist / Math.max(1, maxR);
-            const ring = Math.abs(Math.sin((dist - opts.time * 9) * 0.75));
-            const col = themeColor(opts.theme, 1 - norm);
-            const scale = 0.25 + 0.75 * ring * (0.4 + bass * 0.6);
-            setPixel(frame, x, y, [
-              Math.round(col[0] * scale),
-              Math.round(col[1] * scale),
-              Math.round(col[2] * scale),
-            ]);
+          if (Math.abs(dist - rOuter) <= 0.52) {
+            setPixel(frame, x, y, palette[0]);
+          } else if (Math.abs(dist - rMid) <= 0.52) {
+            setPixel(frame, x, y, palette[1]);
+          } else if (dist <= rCore) {
+            setPixel(frame, x, y, palette[2]);
           }
         }
       }
+
       if (treble > 0.25) {
-        const count = Math.min(8, Math.floor(treble * 10));
+        const count = Math.min(4, Math.floor(treble * 6));
         for (let k = 0; k < count; k++) {
-          const ang = opts.time * 2.5 + (k * Math.PI * 2) / count;
+          const ang = opts.time * 2.2 + (k * Math.PI * 2) / count;
           const sx = Math.round(cx + Math.cos(ang) * 14);
           const sy = Math.round(cy + Math.sin(ang) * 14);
-          setPixel(frame, sx, sy, [245, 250, 255]);
+          setPixel(frame, sx, sy, PEAK_COLOR);
         }
       }
     } else {
-      // "matrix" — dense 32-band fine spectrum with peak dots
+      // "matrix" — 32-band equalizer quantized to 2px vertical steps with peak dots
       for (let x = 0; x < WIDTH; x++) {
-        const h = Math.round(safeBands[x] * (HEIGHT - 2));
+        const h = Math.min(HEIGHT - 2, Math.round(this.smoothed[x] * 15) * 2);
         for (let dy = 0; dy < h; dy++) {
-          setPixel(frame, x, HEIGHT - 1 - dy, themeColor(opts.theme, dy / HEIGHT));
+          setPixel(frame, x, HEIGHT - 1 - dy, zoneColor(opts.theme, dy / HEIGHT));
         }
-        const py = Math.max(0, HEIGHT - 1 - Math.round(this.peaks[x] * (HEIGHT - 2)));
+        const py = Math.max(0, HEIGHT - 1 - Math.round(this.peaks[x] * 15) * 2);
         if (this.peaks[x] > 0.04) {
-          setPixel(frame, x, py, [235, 240, 255]);
+          setPixel(frame, x, py, PEAK_COLOR);
         }
       }
     }
