@@ -131,10 +131,5 @@ class PomodoroActionBody(BaseModel):
 
 
 class MicSyncBody(BaseModel):
-    scene: int = Field(1, ge=1, le=5)
-    sensitivity: int = Field(60, ge=0, le=100)
-
-
-class MicSyncBody(BaseModel):
     scene: int = Field(default=1, ge=1, le=5)
     sensitivity: int = Field(default=60, ge=0, le=100)

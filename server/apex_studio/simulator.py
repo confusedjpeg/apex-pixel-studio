@@ -108,9 +108,6 @@ class DisplaySimulator:
             color=color, background=background, font_size=font_size,
         )
 
-    def show_mic_sync(self, scene: int, sensitivity: int) -> None:
-        self._set_mode("mic_sync", scene=scene, sensitivity=sensitivity)
-
     def countdown(self, mode: int, minutes: int = 0, seconds: int = 0) -> None:
         now = self._monotonic()
         t = self._countdown
@@ -209,14 +206,6 @@ class DisplaySimulator:
         pixelfont.draw_centered(draw, str(p["left"]), 4, (255, 60, 60), scale=2)
         draw.line([6, 15, 25, 15], fill=(60, 60, 60))
         pixelfont.draw_centered(draw, str(p["right"]), 18, (60, 140, 255), scale=2)
-
-    def _render_mic_sync(self, img: Image.Image, draw: ImageDraw.ImageDraw) -> None:
-        p = self.state.params
-        pixelfont.draw_centered(draw, f"MIC{p['scene']}", 3, (255, 176, 0))
-        heights = (6, 11, 16, 12, 18, 14, 9, 5)
-        for idx, h in enumerate(heights):
-            x = 4 + idx * 3
-            draw.rectangle([x, 28 - h, x + 1, 28], fill=(64, 217, 130))
 
     def _render_mic_sync(self, img: Image.Image, draw: ImageDraw.ImageDraw) -> None:
         p = self.state.params

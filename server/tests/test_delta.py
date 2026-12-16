@@ -111,22 +111,6 @@ def test_stream_mode_rest_endpoint(tmp_path):
 
 def test_quantized_visualizer_delta_and_mic_sync_api(tmp_path):
     # Simulate two consecutive quantized visualizer frames (<= 5 distinct palette colors, < 80px diff)
-    palette = [(4, 5, 9), (255, 110, 10), (255, 185, 0), (255, 240, 130), (240, 245, 255)]
-    f0 = _frame_with_pixels({(x * 2, 31 - y): palette[1 if y < 8 else 2] for x in range(16) for y in range(12)})
-    f1 = _frame_with_pixels({(x * 2, 31 - y): palette[1 if y < 8 else (2 if y < 14 else 3)] for x in range(16) for y in range(14)})
-    plan = protocol.build_delta_plan(f0, f1)
-    assert plan.use_full_frame is False
-    assert 0 < len(plan.packets) <= 5
-
-    svc = DisplayService(Settings(data_dir=tmp_path))
-    with TestClient(create_app(svc)) as client:
-        r = client.post("/api/v1/modes/mic-sync", json={"scene": 3, "sensitivity": 70})
-        assert r.status_code == 200
-        assert r.json()["mode"] == "mic_sync"
-        assert client.post("/api/v1/modes/mic-sync", json={"scene": 6, "sensitivity": 50}).status_code == 422
-
-
-def test_quantized_visualizer_delta_plan_stays_in_delta_mode():
     bg = (4, 5, 9)
     low, mid, high = (255, 85, 0), (255, 176, 0), (255, 240, 120)
     peak = (240, 245, 255)
@@ -151,8 +135,6 @@ def test_quantized_visualizer_delta_plan_stays_in_delta_mode():
     assert 0 < plan.changed_pixels <= 180
     assert len(plan.packets) <= 5
 
-
-def test_mic_sync_rest_endpoint(tmp_path):
     svc = DisplayService(Settings(data_dir=tmp_path))
     with TestClient(create_app(svc)) as client:
         r = client.post("/api/v1/modes/mic-sync", json={"scene": 3, "sensitivity": 70})

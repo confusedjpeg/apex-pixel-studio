@@ -76,16 +76,6 @@ def test_microphone_mode():
         p.microphone_mode(1, 101)
 
 
-def test_microphone_mode():
-    assert p.microphone_mode(2, 75) == bytes([6, 0, 11, 0x80, 2, 75])
-    with pytest.raises(ValueError):
-        p.microphone_mode(0, 50)
-    with pytest.raises(ValueError):
-        p.microphone_mode(6, 50)
-    with pytest.raises(ValueError):
-        p.microphone_mode(1, 101)
-
-
 def test_is_acknowledged():
     assert p.is_acknowledged(p.brightness(50))
     assert not p.is_acknowledged(p.set_time(datetime(2026, 1, 1)))
